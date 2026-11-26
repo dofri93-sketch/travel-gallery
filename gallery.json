@@ -1,0 +1,33 @@
+{
+ "sample": true,
+ "site": {"title": "Around the World", "tagline": "Photos and stories from the places I have wandered, one country at a time.", "author": "Dofri", "cover": "p01"},
+ "countries": [
+  {"code":"JP","days":24,"first":"2024-04"},{"code":"KR","days":6,"first":"2024-04"},{"code":"ID","days":40,"first":"2019-08"},
+  {"code":"TH","days":8,"first":"2022-02"},{"code":"SA","days":9,"first":"2023-11"},{"code":"CH","days":7,"first":"2025-06"},
+  {"code":"IT","days":6,"first":"2025-06"},{"code":"FR","days":4,"first":"2025-06"},{"code":"AU","days":12,"first":"2023-01"},
+  {"code":"NL","days":3,"first":"2025-07"},{"code":"SG","days":3,"first":"2022-02"}
+ ],
+ "trips": [
+  {"id":"t1","name":"Spring in Japan & Seoul","start":"2024-04-02","end":"2024-04-19","countries":["JP","KR"],"cover":"p01"},
+  {"id":"t2","name":"Alps to the Riviera","start":"2025-06-10","end":"2025-06-26","countries":["CH","IT","FR"],"cover":"p05"},
+  {"id":"t3","name":"Desert nights","start":"2023-11-03","end":"2023-11-11","countries":["SA"],"cover":"p06"},
+  {"id":"t4","name":"Island time in Bali","start":"2019-08-14","end":"2019-08-21","countries":["ID"],"cover":"p02"},
+  {"id":"t5","name":"East coast Australia","start":"2023-01-05","end":"2023-01-16","countries":["AU"],"cover":"p09"}
+ ],
+ "photos": [
+  {"id":"p01","src":"photos/p01.jpg","w":1800,"h":1200,"country":"JP","date":"2024-04-05","trip":"t1","caption":"First clear morning, the mountain finally showed itself."},
+  {"id":"p02","src":"photos/p02.jpg","w":1200,"h":1600,"country":"ID","date":"2019-08-16","trip":"t4","caption":"Sunset from the cliffs."},
+  {"id":"p03","src":"photos/p03.jpg","w":1800,"h":1200,"country":"KR","date":"2024-04-15","trip":"t1","caption":"Seoul after dark."},
+  {"id":"p04","src":"photos/p04.jpg","w":1500,"h":1500,"country":"TH","date":"2022-02-11","trip":null,"caption":"Old temple in the late afternoon light."},
+  {"id":"p05","src":"photos/p05.jpg","w":1800,"h":1200,"country":"CH","date":"2025-06-12","trip":"t2","caption":"Lake so clear it looked unreal."},
+  {"id":"p06","src":"photos/p06.jpg","w":1200,"h":1600,"country":"SA","date":"2023-11-05","trip":"t3","caption":"Dunes that change colour every hour."},
+  {"id":"p07","src":"photos/p07.jpg","w":1800,"h":1200,"country":"JP","date":"2024-04-08","trip":"t1","caption":"Cedar forest trail."},
+  {"id":"p08","src":"photos/p08.jpg","w":1800,"h":1200,"country":"SA","date":"2023-11-07","trip":"t3","caption":"No city lights for a hundred kilometres."},
+  {"id":"p09","src":"photos/p09.jpg","w":1800,"h":1200,"country":"AU","date":"2023-01-09","trip":"t5","caption":"Golden hour on the coast."},
+  {"id":"p10","src":"photos/p10.jpg","w":1200,"h":1600,"country":"JP","date":"2024-04-11","trip":"t1","caption":"Tokyo from the 45th floor."},
+  {"id":"p11","src":"photos/p11.jpg","w":1200,"h":1600,"country":"IT","date":"2025-06-19","trip":"t2","caption":"Dolomites, before the clouds rolled in."},
+  {"id":"p12","src":"photos/p12.jpg","w":1800,"h":1200,"country":"ID","date":"2019-08-19","trip":"t4","caption":"Morning at the temple."},
+  {"id":"p13","src":"photos/p13.jpg","w":1500,"h":1500,"country":"CH","date":"2025-06-14","trip":"t2","caption":"Pine woods above the valley."},
+  {"id":"p14","src":"photos/p14.jpg","w":1200,"h":1600,"country":"JP","date":"2024-04-06","trip":"t1","caption":"One more look before the train."}
+ ]
+}

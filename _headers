@@ -1,0 +1,6 @@
+/photos/*
+  Cache-Control: public, max-age=31536000, immutable
+/app/sw.js
+  Cache-Control: no-cache
+/gallery.json
+  Cache-Control: no-cache

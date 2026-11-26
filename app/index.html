@@ -1,0 +1,819 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Jejak</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Jejak">
+<meta name="theme-color" content="#F2F4F1">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Inter:wght@400;500;600&display=swap">
+<style>
+/* Layout: one-screen app — header with stats, a full-bleed view (map / trips / album / more), bottom tab bar, floating add button. */
+:root{
+  --ocean:#EEF2EF; --land:#DCE1DC; --land-line:#C6CDC7;
+  --v1:#B9DCD2; --v2:#6FB3A6; --v3:#2C7C78; --v4:#14474B;
+  --ink:#16292B; --muted:#5E6F6E; --line:#D5DCD7; --surface:#FFFFFF; --bg:#F2F4F1;
+  --accent:#E0563A; --accent-ink:#FFFFFF; --warn:#B7791F; --chip:#E7ECE8;
+  --shadow:0 10px 30px rgba(20,50,50,.14);
+  --f-display:"Bricolage Grotesque", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --f-body:"Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --ocean:#0E1618; --land:#253031; --land-line:#334041;
+  --v1:#2D5A55; --v2:#3F8C83; --v3:#5FC1B0; --v4:#A6EBDD;
+  --ink:#E7EFEC; --muted:#93A5A2; --line:#2A3637; --surface:#172124; --bg:#0F181A;
+  --accent:#F07255; --accent-ink:#1A0D09; --warn:#E3B04B; --chip:#223032;
+  --shadow:0 10px 30px rgba(0,0,0,.5); color-scheme:dark;}}
+:root[data-theme="dark"]{
+  --ocean:#0E1618; --land:#253031; --land-line:#334041;
+  --v1:#2D5A55; --v2:#3F8C83; --v3:#5FC1B0; --v4:#A6EBDD;
+  --ink:#E7EFEC; --muted:#93A5A2; --line:#2A3637; --surface:#172124; --bg:#0F181A;
+  --accent:#F07255; --accent-ink:#1A0D09; --warn:#E3B04B; --chip:#223032;
+  --shadow:0 10px 30px rgba(0,0,0,.5); color-scheme:dark;}
+*,*::before,*::after{box-sizing:border-box}
+html,body{height:100%}
+body{background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:15px;-webkit-font-smoothing:antialiased;overflow:hidden;-webkit-tap-highlight-color:transparent}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.app{height:100%;display:flex;flex-direction:column}
+header.top{padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:10px 8px;display:flex;flex-direction:column;gap:8px;background:var(--bg);border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.wordmark{font-family:var(--f-display);font-weight:700;font-size:26px;letter-spacing:-.02em;display:flex;align-items:center;gap:8px}
+.wordmark svg{width:24px;height:24px}
+.lock{font-size:12px;color:var(--muted);display:flex;align-items:center;gap:5px;background:var(--chip);padding:5px 9px;border-radius:999px}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.stat{display:flex;flex-direction:column;gap:1px;min-width:0}
+.stat b{font-family:var(--f-display);font-size:22px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.1}
+.stat span{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+main{flex:1;min-height:0;position:relative}
+.view{position:absolute;inset:0;overflow-y:auto;-webkit-overflow-scrolling:touch}
+.view.pad{padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:16px 120px}
+#mapView{overflow:hidden;background:var(--ocean)}
+#map{width:100%;height:100%;display:block;touch-action:none}
+.country{fill:var(--land);stroke:var(--land-line);stroke-width:.5;vector-effect:non-scaling-stroke;transition:fill .3s}
+.country.v1{fill:var(--v1)}.country.v2{fill:var(--v2)}.country.v3{fill:var(--v3)}.country.v4{fill:var(--v4)}
+.country.sel{stroke:var(--accent);stroke-width:2}
+.sphere{fill:var(--ocean)}
+.grat{fill:none;stroke:var(--line);stroke-width:.4;vector-effect:non-scaling-stroke;opacity:.6}
+.pin{fill:var(--accent);stroke:var(--surface);vector-effect:non-scaling-stroke;stroke-width:1.5}
+.dlabel rect{fill:var(--surface);filter:drop-shadow(0 1px 2px rgba(0,0,0,.18))}
+.dlabel text{fill:var(--ink);font-family:var(--f-body);font-weight:600;font-variant-numeric:tabular-nums}
+.legend{position:absolute;left:max(12px,env(safe-area-inset-left,0px));bottom:84px;background:var(--surface);border-radius:10px;padding:8px 10px;font-size:11px;color:var(--muted);display:flex;flex-direction:column;gap:5px;box-shadow:var(--shadow)}
+.legend .ramp{display:flex;gap:2px}
+.legend .ramp i{width:22px;height:8px;border-radius:2px;display:block}
+.legend .ramp-l{display:flex;justify-content:space-between;font-variant-numeric:tabular-nums}
+.mapbtns{position:absolute;right:max(12px,env(safe-area-inset-right,0px));top:12px;display:flex;flex-direction:column;gap:6px}
+.iconbtn{width:38px;height:38px;border-radius:10px;border:1px solid var(--line);background:var(--surface);display:grid;place-items:center;box-shadow:var(--shadow)}
+.iconbtn svg{width:18px;height:18px}
+.empty-card{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(340px,calc(100% - 32px));background:var(--surface);border-radius:16px;padding:20px;box-shadow:var(--shadow);display:flex;flex-direction:column;gap:12px}
+.empty-card h2{font-family:var(--f-display);font-size:22px;margin:0;text-wrap:balance}
+.empty-card p{margin:0;color:var(--muted);line-height:1.5}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.btn{border:0;border-radius:12px;padding:11px 16px;font-weight:600;background:var(--chip);display:inline-flex;align-items:center;gap:8px;justify-content:center}
+.btn.primary{background:var(--accent);color:var(--accent-ink)}
+.btn.ghost{background:transparent;border:1px solid var(--line)}
+.btn.danger{background:transparent;color:var(--accent);border:1px solid var(--accent)}
+.btn.small{padding:7px 12px;font-size:13px;border-radius:10px}
+.btn:disabled{opacity:.5}
+.demo-banner{position:absolute;top:12px;left:50%;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:7px 8px 7px 14px;border-radius:999px;font-size:13px;display:flex;gap:10px;align-items:center;box-shadow:var(--shadow);white-space:nowrap}
+.demo-banner button{border:0;background:var(--bg);color:var(--ink);border-radius:999px;padding:4px 10px;font-size:12px;font-weight:600}
+nav.tabs{display:flex;justify-content:space-around;border-top:1px solid var(--line);background:var(--surface);padding-left:max(8px,env(safe-area-inset-left,0px));padding-right:max(8px,env(safe-area-inset-right,0px));padding-top:6px;padding-bottom:calc(6px + env(safe-area-inset-bottom,0px))}
+nav.tabs button{flex:1;border:0;background:none;display:flex;flex-direction:column;align-items:center;gap:3px;font-size:11px;color:var(--muted);padding:4px 0;font-weight:500}
+nav.tabs button svg{width:22px;height:22px}
+nav.tabs button[aria-selected="true"]{color:var(--ink)}
+nav.tabs button[aria-selected="true"] svg{color:var(--accent)}
+.fab{position:absolute;right:max(16px,calc(env(safe-area-inset-right,0px) + 12px));bottom:16px;background:var(--accent);color:var(--accent-ink);border:0;border-radius:999px;padding:13px 18px;font-weight:600;display:flex;gap:8px;align-items:center;box-shadow:var(--shadow);z-index:5}
+.fab svg{width:20px;height:20px}
+h1.vt{font-family:var(--f-display);font-size:28px;margin:0 0 4px;letter-spacing:-.02em}
+.sub{color:var(--muted);margin:0 0 16px;line-height:1.45}
+.trips{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px}
+.trip{background:var(--surface);border-radius:16px;overflow:hidden;border:1px solid var(--line);display:flex;flex-direction:column;text-align:left;padding:0}
+.trip .cover{aspect-ratio:16/9;width:100%;max-width:100%;background:var(--chip) center/cover no-repeat;display:grid;place-items:center;color:var(--muted);font-size:13px}
+.trip .tb{padding:12px 14px 14px;display:flex;flex-direction:column;gap:4px}
+.trip .tn{font-family:var(--f-display);font-weight:700;font-size:19px}
+.trip .tm{font-size:13px;color:var(--muted);font-variant-numeric:tabular-nums}
+.flags{font-size:16px;letter-spacing:2px}
+.chips{display:flex;gap:6px;overflow-x:auto;padding-bottom:4px;margin-bottom:12px;scrollbar-width:none}
+.chip{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:6px 12px;font-size:13px;white-space:nowrap;flex:none}
+.chip[aria-pressed="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.chip.warn{border-color:var(--warn);color:var(--warn)}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:3px}
+.grid button{border:0;padding:0;aspect-ratio:1;background:var(--chip) center/cover no-repeat;border-radius:4px;position:relative}
+.grid button .nl{position:absolute;right:4px;top:4px;background:var(--warn);color:#fff;font-size:10px;border-radius:6px;padding:1px 5px}
+.mhead{font-family:var(--f-display);font-weight:700;font-size:17px;margin:18px 0 8px;display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.mhead small{font-family:var(--f-body);font-weight:400;font-size:12px;color:var(--muted)}
+.mhead:first-child{margin-top:4px}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:10px;margin-bottom:14px}
+.panel h3{margin:0;font-family:var(--f-display);font-size:18px}
+.panel p{margin:0;color:var(--muted);line-height:1.5;font-size:14px}
+.meter{height:8px;background:var(--chip);border-radius:99px;overflow:hidden}
+.meter i{display:block;height:100%;background:var(--v3)}
+.contlist{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:8px}
+.cont{background:var(--chip);border-radius:10px;padding:8px 10px;font-size:13px;display:flex;justify-content:space-between;font-variant-numeric:tabular-nums}
+/* sheets */
+.scrim{position:fixed;inset:0;background:rgba(10,20,20,.45);z-index:20;display:flex;align-items:flex-end;justify-content:center}
+.sheet{background:var(--bg);width:min(640px,100%);max-height:92%;border-radius:20px 20px 0 0;display:flex;flex-direction:column;box-shadow:var(--shadow);animation:up .22s ease-out}
+@keyframes up{from{transform:translateY(30px);opacity:.6}to{transform:none;opacity:1}}
+@media (prefers-reduced-motion: reduce){.sheet{animation:none}.country{transition:none}}
+.sh-head{padding-left:max(18px,env(safe-area-inset-left,0px));padding-right:max(18px,env(safe-area-inset-right,0px));padding-block:14px 10px;display:flex;align-items:flex-start;gap:12px;border-bottom:1px solid var(--line)}
+.sh-head h2{margin:0;font-family:var(--f-display);font-size:22px;flex:1;min-width:0;text-wrap:balance}
+.sh-head .hint{font-size:13px;color:var(--muted);margin-top:2px;font-family:var(--f-body);font-weight:400}
+.sh-body{padding-left:max(18px,env(safe-area-inset-left,0px));padding-right:max(18px,env(safe-area-inset-right,0px));padding-top:14px;padding-bottom:calc(20px + env(safe-area-inset-bottom,0px));overflow-y:auto;display:flex;flex-direction:column;gap:14px}
+.close{border:0;background:var(--chip);width:32px;height:32px;border-radius:99px;display:grid;place-items:center;flex:none}
+label.f{display:flex;flex-direction:column;gap:6px;font-size:13px;color:var(--muted)}
+.inp{border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:10px 12px;font-size:16px;width:100%;color:var(--ink)}
+textarea.inp{min-height:110px;resize:vertical;line-height:1.5}
+.radio{display:flex;gap:10px;align-items:flex-start;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px}
+.radio input{margin-top:3px;accent-color:var(--accent)}
+.radio > div{flex:1;min-width:0;display:flex;flex-direction:column;gap:8px}
+.kv{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.kv div{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:10px;display:flex;flex-direction:column}
+.kv b{font-family:var(--f-display);font-size:22px;font-variant-numeric:tabular-nums}
+.kv span{font-size:12px;color:var(--muted)}
+.stepper{display:flex;align-items:center;gap:8px}
+.stepper button{width:34px;height:34px;border-radius:10px;border:1px solid var(--line);background:var(--surface);font-size:18px}
+.stepper output{min-width:40px;text-align:center;font-weight:600;font-variant-numeric:tabular-nums}
+.note{font-size:13px;color:var(--muted);line-height:1.5}
+.warnbox{background:color-mix(in srgb,var(--warn) 14%,transparent);border:1px solid color-mix(in srgb,var(--warn) 45%,transparent);border-radius:12px;padding:10px 12px;font-size:13px;line-height:1.5}
+/* viewer */
+.viewer{position:fixed;inset:0;background:#000;z-index:30;display:flex;flex-direction:column;color:#fff}
+.viewer .vtop{display:flex;justify-content:space-between;align-items:center;padding:calc(10px + env(safe-area-inset-top,0px)) max(14px,env(safe-area-inset-right,0px)) 10px max(14px,env(safe-area-inset-left,0px));gap:10px}
+.viewer .vtop .meta{font-size:13px;opacity:.85;min-width:0}
+.viewer .vimg{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;touch-action:pan-y}
+.viewer img{max-width:100%;max-height:100%;object-fit:contain}
+.viewer .vbot{padding:10px max(14px,env(safe-area-inset-right,0px)) calc(12px + env(safe-area-inset-bottom,0px)) max(14px,env(safe-area-inset-left,0px));display:flex;flex-direction:column;gap:8px;background:rgba(0,0,0,.6)}
+.viewer .inp{background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.2);color:#fff}
+.viewer select.inp option{color:#000}
+.viewer .close{background:rgba(255,255,255,.15);color:#fff}
+.viewer .navbtn{position:absolute;top:50%;transform:translateY(-50%);background:rgba(255,255,255,.12);border:0;color:#fff;width:40px;height:56px;border-radius:10px}
+.progress{position:fixed;inset:0;z-index:40;background:rgba(10,20,20,.55);display:grid;place-items:center}
+.progress div{background:var(--surface);padding:20px 24px;border-radius:16px;min-width:240px;display:flex;flex-direction:column;gap:10px;box-shadow:var(--shadow)}
+.toast{position:fixed;left:50%;bottom:calc(90px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;z-index:50;font-size:14px;box-shadow:var(--shadow);max-width:calc(100% - 32px)}
+.daygroup{display:flex;flex-direction:column;gap:6px}
+.daygroup h4{margin:6px 0 0;font-size:13px;color:var(--muted);font-weight:600;display:flex;gap:6px;align-items:center;font-variant-numeric:tabular-nums}
+.daygroup h4 b{color:var(--ink);font-family:var(--f-display);font-size:15px}
+.confirm{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:14px}
+</style>
+<style>:root{padding-top:env(safe-area-inset-top,0px)}body{margin:0}[hidden]{display:none!important}img{max-width:100%}</style>
+</head>
+<body>
+
+
+<div class="app">
+  <header class="top">
+    <div class="brand">
+      <div class="wordmark" aria-label="Jejak">
+        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><ellipse cx="9" cy="15.5" rx="3.6" ry="5" fill="var(--v3)" transform="rotate(-12 9 15.5)"/><ellipse cx="16" cy="7.5" rx="3" ry="4.2" fill="var(--accent)" transform="rotate(14 16 7.5)"/></svg>
+        Jejak
+      </div>
+      <div class="lock"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>Tersimpan di HP</div>
+    </div>
+    <div class="stats" id="stats"></div>
+  </header>
+  <main>
+    <section class="view" id="mapView" role="tabpanel">
+      <svg id="map" aria-label="Peta dunia negara yang dikunjungi"></svg>
+      <div class="mapbtns">
+        <button class="iconbtn" id="zoomIn" aria-label="Perbesar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg></button>
+        <button class="iconbtn" id="zoomOut" aria-label="Perkecil"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14"/></svg></button>
+        <button class="iconbtn" id="zoomReset" aria-label="Lihat seluruh dunia"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3.5 3 14.5 0 18M12 3c-3 3.5-3 14.5 0 18"/></svg></button>
+      </div>
+      <div class="legend" id="legend" hidden></div>
+      <div id="mapEmpty"></div>
+      <div id="demoBanner"></div>
+    </section>
+    <section class="view pad" id="tripsView" role="tabpanel" hidden></section>
+    <section class="view pad" id="albumView" role="tabpanel" hidden></section>
+    <section class="view pad" id="moreView" role="tabpanel" hidden></section>
+    <button class="fab" id="fab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><rect x="3" y="5" width="18" height="15" rx="3"/><circle cx="12" cy="12.5" r="3.5"/><path d="M8 5l1.5-2h5L16 5"/></svg>Tambah foto</button>
+  </main>
+  <nav class="tabs" role="tablist">
+    <button role="tab" data-tab="map" aria-selected="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2z"/><path d="M9 4v14M15 6v14"/></svg>Peta</button>
+    <button role="tab" data-tab="trips" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="7" width="16" height="13" rx="2"/><path d="M9 7V5a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2M4 12h16"/></svg>Trip</button>
+    <button role="tab" data-tab="album" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="8" height="8" rx="1.5"/><rect x="13" y="3" width="8" height="8" rx="1.5"/><rect x="3" y="13" width="8" height="8" rx="1.5"/><rect x="13" y="13" width="8" height="8" rx="1.5"/></svg>Album</button>
+    <button role="tab" data-tab="more" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Statistik</button>
+  </nav>
+</div>
+<input type="file" id="filePick" accept="image/*" multiple hidden>
+<input type="file" id="backupPick" accept="application/json,.json" hidden>
+<input type="file" id="tlPick" accept="application/json,.json" multiple hidden>
+<input type="file" id="scanPick" accept="image/*" multiple hidden>
+<div id="layer"></div>
+
+<script src="d3.min.js"></script>
+<script src="topojson-client.min.js"></script>
+<script src="exifr.js"></script>
+<script src="world.js"></script>
+<script>
+(() => {
+"use strict";
+const $ = (s, r=document) => r.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2,8);
+const COUNTRIES = window.JEJAK_COUNTRIES; COUNTRIES.AQ = ["Antartika","AN"];
+const CONT = {AF:"Afrika",AN:"Antartika",AS:"Asia",EU:"Eropa",NA:"Amerika Utara",OC:"Oseania",SA:"Amerika Selatan"};
+const WORLD_TOTAL = 195;
+const cname = c => COUNTRIES[c]?.[0] || c;
+const flag = c => (c && /^[A-Z]{2}$/.test(c)) ? String.fromCodePoint(...[...c].map(ch => 0x1F1A5 + ch.charCodeAt(0))) : "📍";
+const MONTHS = ["Jan","Feb","Mar","Apr","Mei","Jun","Jul","Agu","Sep","Okt","Nov","Des"];
+const MONTHS_L = ["Januari","Februari","Maret","April","Mei","Juni","Juli","Agustus","September","Oktober","November","Desember"];
+const DAYS = ["Min","Sen","Sel","Rab","Kam","Jum","Sab"];
+const fmtDay = d => { const [y,m,dd] = d.split("-").map(Number); const dt = new Date(y,m-1,dd); return `${DAYS[dt.getDay()]}, ${dd} ${MONTHS[m-1]} ${y}`; };
+const fmtRange = (a,b) => { if(!a) return ""; const [y1,m1,d1]=a.split("-").map(Number), [y2,m2,d2]=b.split("-").map(Number);
+  if(a===b) return `${d1} ${MONTHS[m1-1]} ${y1}`;
+  if(y1===y2 && m1===m2) return `${d1}–${d2} ${MONTHS[m1-1]} ${y1}`;
+  if(y1===y2) return `${d1} ${MONTHS[m1-1]} – ${d2} ${MONTHS[m2-1]} ${y1}`;
+  return `${d1} ${MONTHS[m1-1]} ${y1} – ${d2} ${MONTHS[m2-1]} ${y2}`; };
+const pad2 = n => String(n).padStart(2,"0");
+const dayOf = dt => `${dt.getFullYear()}-${pad2(dt.getMonth()+1)}-${pad2(dt.getDate())}`;
+
+/* ---------- storage (IndexedDB, on this device only) ---------- */
+let db = null, memMode = false;
+const mem = {photos:new Map(), trips:new Map(), visits:new Map(), meta:new Map(), trace:new Map()};
+function openDB(){ return new Promise((res) => {
+  try{
+    const r = indexedDB.open("jejak", 2);
+    r.onupgradeneeded = (ev) => { const d = r.result;
+      if(ev.oldVersion < 1){ const p = d.createObjectStore("photos",{keyPath:"id"}); p.createIndex("day","day");
+        d.createObjectStore("trips",{keyPath:"id"}); d.createObjectStore("visits",{keyPath:"code"}); d.createObjectStore("meta",{keyPath:"key"}); }
+      if(ev.oldVersion < 2){ d.createObjectStore("trace",{keyPath:"key"}); } };
+    r.onsuccess = () => { db = r.result; res(); };
+    r.onerror = () => { memMode = true; res(); };
+  }catch(e){ memMode = true; res(); }
+});}
+function tx(store, mode, fn){ if(memMode) return Promise.resolve(fn(null));
+  return new Promise((res, rej) => { const t = db.transaction(store, mode); const s = t.objectStore(store); let out; const r = fn(s); if(r && "onsuccess" in r) r.onsuccess = () => out = r.result; t.oncomplete = () => res(out); t.onerror = () => rej(t.error); t.onabort = () => rej(t.error); }); }
+const all = store => memMode ? Promise.resolve([...mem[store].values()]) : tx(store,"readonly",s=>s.getAll());
+const put = (store, obj) => memMode ? (mem[store].set(obj.key ?? obj.id ?? obj.code, obj), Promise.resolve()) : tx(store,"readwrite",s=>s.put(obj));
+const del = (store, key) => memMode ? (mem[store].delete(key), Promise.resolve()) : tx(store,"readwrite",s=>s.delete(key));
+function putMany(store, arr){ if(memMode){ arr.forEach(o=>mem[store].set(o.key ?? o.id ?? o.code, o)); return Promise.resolve(); }
+  return tx(store,"readwrite",s=>{ arr.forEach(o=>s.put(o)); }); }
+function clearAll(){ if(memMode){ Object.values(mem).forEach(m=>m.clear()); return Promise.resolve(); }
+  return Promise.all(["photos","trips","visits","meta","trace"].map(s=>tx(s,"readwrite",st=>st.clear()))); }
+
+/* ---------- state ---------- */
+const S = { photos:[], trips:[], visits:[], trace:[], tab:"map", albumFilter:"all", demo:false, sel:null };
+const urlCache = new Map();
+const thumbURL = p => { if(p.demoColor) return ""; let u = urlCache.get(p.id+"t"); if(!u){ u = URL.createObjectURL(p.thumb); urlCache.set(p.id+"t", u); } return u; };
+const fullURL = p => { let u = urlCache.get(p.id+"f"); if(!u){ u = URL.createObjectURL(p.full || p.thumb); urlCache.set(p.id+"f", u); } return u; };
+async function load(){ [S.photos, S.trips, S.visits, S.trace] = await Promise.all([all("photos"), all("trips"), all("visits"), all("trace")]); S.photos.sort((a,b)=>a.takenAt<b.takenAt?-1:1); }
+
+const DEMO = { JP:15, KR:6, SG:3, TH:8, MY:5, NL:4, FR:6, IT:5, AU:12, TR:4, SA:9 , ID:0 };
+function summary(){
+  const by = new Map();
+  if(S.demo){ for(const [c,d] of Object.entries(DEMO)) if(d) by.set(c,{days:d,photos:0,manual:true}); return by; }
+  for(const p of S.photos){ if(!p.country) continue; let e = by.get(p.country); if(!e){ e={dayset:new Set(),photos:0}; by.set(p.country,e);} e.dayset.add(p.day); e.photos++; }
+  for(const t of S.trace){ let e = by.get(t.code); if(!e){ e={dayset:new Set(),photos:0}; by.set(t.code,e);} t.days.forEach(d=>e.dayset.add(d)); e.traced = true; }
+  for(const e of by.values()){ e.days = e.dayset.size; }
+  for(const v of S.visits){ let e = by.get(v.code); if(!e){ e={days:0,photos:0}; by.set(v.code,e);} if(v.days != null){ e.days = v.days; e.manual = true; } else if(!e.days) e.manual = true; e.visited = true; }
+  return by;
+}
+const level = d => d >= 14 ? 4 : d >= 7 ? 3 : d >= 3 ? 2 : 1;
+
+/* ---------- header stats ---------- */
+function renderStats(sum){
+  const codes = [...sum.keys()];
+  const conts = new Set(codes.map(c=>COUNTRIES[c]?.[1]).filter(Boolean));
+  const days = [...sum.values()].reduce((a,e)=>a+(e.days||0),0);
+  const pct = Math.round(codes.length / WORLD_TOTAL * 100);
+  $("#stats").innerHTML = [[codes.length,"negara"],[conts.size+"/7","benua"],[days,"hari"],[pct+"%","dunia"]]
+    .map(([v,l])=>`<div class="stat"><b>${v}</b><span>${l}</span></div>`).join("");
+}
+
+/* ---------- map ---------- */
+const world = window.JEJAK_WORLD;
+const features = topojson.feature(world, world.objects.countries).features;
+const borders = topojson.mesh(world, world.objects.countries, (a,b)=>a!==b);
+features.forEach(f => { f.bbox = d3.geoBounds(f); });
+const svg = d3.select("#map");
+const gRoot = svg.append("g");
+const projection = d3.geoNaturalEarth1();
+const path = d3.geoPath(projection);
+let zoom, curK = 1, W = 0, H = 0;
+const gSphere = gRoot.append("path").attr("class","sphere");
+const gGrat = gRoot.append("path").attr("class","grat");
+const gCountries = gRoot.append("g");
+const gPins = gRoot.append("g");
+const gLabels = gRoot.append("g");
+const countryPaths = gCountries.selectAll("path").data(features).join("path").attr("class","country")
+  .on("click", (ev,f) => { if(f.id !== "AQ" || true) openCountry(f.id); });
+function layoutMap(){
+  const el = $("#mapView"); W = el.clientWidth; H = el.clientHeight; if(!W || !H) return;
+  svg.attr("viewBox",`0 0 ${W} ${H}`);
+  projection.fitExtent([[8, 8],[W-8, H-8]], {type:"Sphere"});
+  gSphere.attr("d", path({type:"Sphere"})); gGrat.attr("d", path(d3.geoGraticule10()));
+  countryPaths.attr("d", path);
+  zoom = d3.zoom().scaleExtent([1, 60]).translateExtent([[0,0],[W,H]]).on("zoom", ev => { gRoot.attr("transform", ev.transform); curK = ev.transform.k; scaleOverlays(); });
+  svg.call(zoom).on("dblclick.zoom", null);
+  renderMapData();
+}
+const largestCentroid = f => { if(f.geometry.type !== "MultiPolygon") return path.centroid(f);
+  let best=null, ba=-1; for(const poly of f.geometry.coordinates){ const g={type:"Polygon",coordinates:poly}; const a=path.area(g); if(a>ba){ba=a;best=g;} } return path.centroid(best); };
+function scaleOverlays(){
+  gPins.selectAll("circle").attr("r", 3.2/curK);
+  // hide day labels that would collide on screen; longest stays win
+  const placed = [];
+  gLabels.selectAll("g.dlabel").attr("transform", d => `translate(${d.x},${d.y}) scale(${1/curK})`)
+    .attr("display", d => { const x = d.x*curK, y = d.y*curK, w = d.w || 44;
+      const box = [x-w/2-2, y-12, x+w/2+2, y+12];
+      if(placed.some(b => box[0] < b[2] && box[2] > b[0] && box[1] < b[3] && box[3] > b[1])) return "none";
+      placed.push(box); return null; });
+}
+let didAutoZoom = false;
+function autoZoom(sum){
+  if(didAutoZoom || !zoom || !sum.size) return; didAutoZoom = true;
+  const fs = features.filter(f => sum.has(f.id)); let x0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity;
+  for(const f of fs){ const b = path.bounds(f); if(b[1][0]-b[0][0] > W*0.6) continue; x0=Math.min(x0,b[0][0]); y0=Math.min(y0,b[0][1]); x1=Math.max(x1,b[1][0]); y1=Math.max(y1,b[1][1]); }
+  if(!isFinite(x0)) return;
+  const k = Math.max(1, Math.min(8, 0.85/Math.max((x1-x0)/W, (y1-y0)/H)));
+  svg.call(zoom.transform, d3.zoomIdentity.translate(W/2,H/2).scale(k).translate(-(x0+x1)/2,-(y0+y1)/2));
+}
+function renderMapData(){
+  const sum = summary();
+  countryPaths.attr("class", f => { const e = sum.get(f.id); return "country" + (e ? " v"+level(e.days||1) : "") + (S.sel===f.id?" sel":""); });
+  // pins: one per ~0.05° spot
+  const spots = new Map();
+  if(!S.demo) for(const p of S.photos){ if(p.lat==null) continue; const k = p.lat.toFixed(2)+","+p.lon.toFixed(2); if(!spots.has(k)) spots.set(k,[p.lon,p.lat]); }
+  gPins.selectAll("circle").data([...spots.values()]).join("circle").attr("class","pin")
+    .attr("cx", d=>projection(d)[0]).attr("cy", d=>projection(d)[1]);
+  // day labels on the largest polygon of each visited country
+  const labels = [];
+  for(const f of features){ const e = sum.get(f.id); if(!e || !e.days) continue; const [x,y] = largestCentroid(f); if(isNaN(x)) continue; labels.push({id:f.id,x,y,days:e.days,area:path.area(f)}); }
+  labels.sort((a,b)=>b.days-a.days);
+  const lg = gLabels.selectAll("g.dlabel").data(labels, d=>d.id).join(enter => { const g = enter.append("g").attr("class","dlabel").style("pointer-events","none"); g.append("rect"); g.append("text"); return g; });
+  lg.select("text").text(d=>`${d.days} hari`).attr("font-size",11).attr("text-anchor","middle").attr("dy","0.35em");
+  lg.each(function(d){ const t = this.querySelector("text"); const w = (t.getComputedTextLength?.() || 40) + 14; d.w = w; d3.select(this).select("rect").attr("x",-w/2).attr("y",-10).attr("width",w).attr("height",20).attr("rx",10); });
+  scaleOverlays(); autoZoom(sum);
+  // legend + empty state
+  const hasData = sum.size > 0;
+  const leg = $("#legend"); leg.hidden = !hasData;
+  leg.innerHTML = `<div>Lama tinggal</div><div class="ramp"><i style="background:var(--v1)"></i><i style="background:var(--v2)"></i><i style="background:var(--v3)"></i><i style="background:var(--v4)"></i></div><div class="ramp-l"><span>1</span><span>3</span><span>7</span><span>14+ hari</span></div>`;
+  $("#mapEmpty").innerHTML = hasData ? "" : `<div class="empty-card"><h2>Peta Boss masih kosong</h2><p>Tambahkan foto perjalanan dari galeri. Jejak membaca lokasi dan tanggal di dalam foto, lalu mewarnai negara yang pernah dikunjungi dan menghitung harinya.</p><div class="row"><button class="btn primary" data-act="add">Tambah foto</button><button class="btn ghost" data-act="demo">Lihat contoh</button></div></div>`;
+  $("#demoBanner").innerHTML = S.demo ? `<div class="demo-banner">Ini data contoh <button data-act="undemo">Keluar</button></div>` : "";
+}
+function zoomTo(f){ if(!zoom) return; const [[x0,y0],[x1,y1]] = path.bounds(f); const k = Math.min(40, 0.8/Math.max((x1-x0)/W,(y1-y0)/H));
+  if(!isFinite(k) || x1-x0 > W*0.9) return;
+  svg.transition().duration(600).call(zoom.transform, d3.zoomIdentity.translate(W/2,H/2).scale(Math.max(1,k)).translate(-(x0+x1)/2,-(y0+y1)/2)); }
+$("#zoomIn").onclick = () => svg.transition().duration(250).call(zoom.scaleBy, 1.8);
+$("#zoomOut").onclick = () => svg.transition().duration(250).call(zoom.scaleBy, 1/1.8);
+$("#zoomReset").onclick = () => svg.transition().duration(400).call(zoom.transform, d3.zoomIdentity);
+
+/* ---------- reverse geocoding, offline ---------- */
+function inBox(f, lon, lat, m=0){ const [[x0,y0],[x1,y1]] = f.bbox; if(lat < y0-m || lat > y1+m) return false; if(x0 <= x1) return lon >= x0-m && lon <= x1+m; return lon >= x0-m || lon <= x1+m; }
+function countryAt(lon, lat){
+  for(const f of features) if(inBox(f,lon,lat) && d3.geoContains(f,[lon,lat])) return f.id;
+  // near the coast: search a small ring (≈ up to 35 km)
+  for(const r of [0.08,0.16,0.32]) for(let a=0;a<360;a+=45){ const lo = lon + r*Math.cos(a*Math.PI/180), la = lat + r*Math.sin(a*Math.PI/180);
+    for(const f of features) if(inBox(f,lo,la) && d3.geoContains(f,[lo,la])) return f.id; }
+  return null;
+}
+
+/* ---------- import photos ---------- */
+async function decode(file){
+  try{ return await createImageBitmap(file, {imageOrientation:"from-image"}); }catch(e){}
+  try{ return await createImageBitmap(file); }catch(e){}
+  return await new Promise((res,rej)=>{ const im = new Image(); const u = URL.createObjectURL(file); im.onload=()=>{ res(im); }; im.onerror=()=>{ URL.revokeObjectURL(u); rej(new Error("decode")); }; im.src = u; });
+}
+function resize(img, max, q){ const w = img.width, h = img.height; const s = Math.min(1, max/Math.max(w,h)); const c = document.createElement("canvas"); c.width = Math.round(w*s); c.height = Math.round(h*s);
+  c.getContext("2d").drawImage(img,0,0,c.width,c.height); return new Promise(r=>c.toBlob(b=>r({blob:b,w:c.width,h:c.height}),"image/jpeg",q)); }
+async function processFile(file){
+  let lat=null, lon=null, dt=null;
+  try{ const x = await exifr.parse(file);
+    if(x){ if(isFinite(x.latitude) && isFinite(x.longitude) && !(x.latitude===0 && x.longitude===0)){ lat=x.latitude; lon=x.longitude; }
+      const d = x.DateTimeOriginal || x.CreateDate || x.ModifyDate; if(d instanceof Date && !isNaN(d)) dt = d; } }catch(e){}
+  if(!dt) dt = new Date(file.lastModified || Date.now());
+  const img = await decode(file);
+  const full = await resize(img, 1800, 0.84); const th = await resize(img, 480, 0.78);
+  img.close?.();
+  const country = lat!=null ? countryAt(lon, lat) : null;
+  return { id: uid(), takenAt: `${dayOf(dt)}T${pad2(dt.getHours())}:${pad2(dt.getMinutes())}`, day: dayOf(dt), lat, lon, country, gps: lat!=null,
+    tripId: null, caption: "", w: full.w, h: full.h, full: full.blob, thumb: th.blob, addedAt: Date.now() };
+}
+let presetTrip = null;
+function pickPhotos(tripId=null){ presetTrip = tripId; const fp = $("#filePick"); fp.value = ""; fp.click(); }
+$("#filePick").addEventListener("change", async e => {
+  const files = [...e.target.files]; if(!files.length) return;
+  const prog = document.createElement("div"); prog.className = "progress"; document.body.appendChild(prog);
+  const out = []; let failed = 0;
+  for(let i=0;i<files.length;i++){
+    prog.innerHTML = `<div><b>Membaca foto ${i+1} dari ${files.length}</b><div class="meter"><i style="width:${Math.round(i/files.length*100)}%"></i></div><span class="note">Lokasi dibaca di HP ini, tidak dikirim ke mana pun.</span></div>`;
+    try{ out.push(await processFile(files[i])); }catch(err){ failed++; }
+  }
+  prog.remove();
+  if(!out.length){ toast("Foto tidak bisa dibaca. Coba pilih foto lain."); return; }
+  openImportSheet(out, failed);
+});
+
+function suggestTripName(items){
+  const cnt = new Map(); items.forEach(p=>{ if(p.country) cnt.set(p.country,(cnt.get(p.country)||0)+1); });
+  const top = [...cnt.entries()].sort((a,b)=>b[1]-a[1]).map(x=>cname(x[0]));
+  const days = items.map(p=>p.day).sort(); const [y,m] = days[0].split("-").map(Number);
+  const place = top.length ? (top.length > 2 ? `${top[0]}, ${top[1]} +${top.length-2}` : top.join(" & ")) : "Perjalanan";
+  return `${place} · ${MONTHS[m-1]} ${y}`;
+}
+function countryOptions(sel, emptyLabel="Pilih negara…"){
+  const list = Object.entries(COUNTRIES).sort((a,b)=>a[1][0].localeCompare(b[1][0],"id"));
+  return `<option value="">${esc(emptyLabel)}</option>` + list.map(([c,[n]])=>`<option value="${c}" ${c===sel?"selected":""}>${flag(c)} ${esc(n)}</option>`).join("");
+}
+function tripOptions(sel){ return S.trips.slice().sort((a,b)=>(b.start||"").localeCompare(a.start||"")).map(t=>`<option value="${t.id}" ${t.id===sel?"selected":""}>${esc(t.name)}</option>`).join(""); }
+
+function openImportSheet(items, failed){
+  const days = items.map(p=>p.day).sort();
+  const cs = [...new Set(items.map(p=>p.country).filter(Boolean))];
+  const noloc = items.filter(p=>!p.country);
+  const hasTrips = S.trips.length > 0;
+  const def = presetTrip ? "existing" : "new";
+  const body = `
+    <div class="kv"><div><b>${items.length}</b><span>foto</span></div><div><b>${cs.length}</b><span>negara</span></div><div><b>${new Set(days).size}</b><span>hari</span></div></div>
+    <div class="note">${fmtRange(days[0], days[days.length-1])}${cs.length ? " · " + cs.map(c=>flag(c)+" "+esc(cname(c))).join(", ") : ""}${failed ? ` · ${failed} foto gagal dibaca` : ""}</div>
+    ${noloc.length ? `<div class="warnbox"><b>${noloc.length} foto tanpa lokasi.</b> Foto dari WhatsApp atau screenshot biasanya tidak menyimpan lokasi. Kalau di iPhone ada tombol <b>Opsi</b> saat memilih foto, pastikan <b>Lokasi</b> aktif. Untuk sekarang, pilih negaranya di sini, atau atur nanti di Album.
+      <label class="f" style="margin-top:8px">Negara untuk foto tanpa lokasi<select class="inp" id="imNoloc">${countryOptions("", "Atur nanti")}</select></label></div>` : ""}
+    <div style="display:flex;flex-direction:column;gap:8px">
+      <label class="radio"><input type="radio" name="imTrip" value="new" ${def==="new"?"checked":""}><div><b>Buat trip baru</b><input class="inp" id="imName" value="${esc(suggestTripName(items))}" aria-label="Nama trip"></div></label>
+      ${hasTrips ? `<label class="radio"><input type="radio" name="imTrip" value="existing" ${def==="existing"?"checked":""}><div><b>Masukkan ke trip yang ada</b><select class="inp" id="imExisting">${tripOptions(presetTrip)}</select></div></label>` : ""}
+      <label class="radio"><input type="radio" name="imTrip" value="none"><div><b>Tanpa trip</b><span class="note">Foto tetap muncul di peta dan album.</span></div></label>
+    </div>
+    <div class="row"><button class="btn primary" id="imSave" style="flex:1">Simpan ${items.length} foto</button><button class="btn ghost" data-close>Batal</button></div>`;
+  const sh = sheet(`Foto siap disimpan`, body);
+  $("#imSave", sh).onclick = async () => {
+    const mode = sh.querySelector('input[name="imTrip"]:checked').value;
+    const nl = $("#imNoloc", sh)?.value || null;
+    if(nl) noloc.forEach(p=>p.country = nl);
+    let tripId = null;
+    if(mode === "new"){ const t = { id: uid(), name: ($("#imName",sh).value.trim() || suggestTripName(items)), notes:"", createdAt: Date.now() }; await put("trips", t); tripId = t.id; }
+    else if(mode === "existing") tripId = $("#imExisting", sh).value;
+    items.forEach(p=>p.tripId = tripId);
+    try{ await putMany("photos", items); }catch(err){ toast("Penyimpanan HP penuh. Hapus beberapa foto lalu coba lagi."); return; }
+    try{ navigator.storage?.persist?.(); }catch(e){}
+    S.demo = false; closeSheet(); await refresh();
+    toast(`${items.length} foto tersimpan` + (cs.length ? ` · ${cs.length} negara` : ""));
+    if(tripId){ openTrip(tripId); }
+  };
+}
+
+/* ---------- sheets, toast ---------- */
+let sheetStack = [];
+function sheet(title, html, hint=""){
+  const scrim = document.createElement("div"); scrim.className = "scrim";
+  scrim.innerHTML = `<div class="sheet" role="dialog" aria-modal="true"><div class="sh-head"><h2>${title}${hint?`<div class="hint">${hint}</div>`:""}</h2><button class="close" data-close aria-label="Tutup"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div><div class="sh-body">${html}</div></div>`;
+  scrim.addEventListener("click", e => { if(e.target === scrim || e.target.closest("[data-close]")) closeSheet(); });
+  $("#layer").appendChild(scrim); sheetStack.push(scrim); return scrim;
+}
+function closeSheet(){ const s = sheetStack.pop(); s?.remove(); if(S.sel){ S.sel = null; renderMapData(); } }
+function closeAllSheets(){ while(sheetStack.length) sheetStack.pop().remove(); }
+let toastT; function toast(msg){ $(".toast")?.remove(); const t = document.createElement("div"); t.className="toast"; t.textContent = msg; document.body.appendChild(t); clearTimeout(toastT); toastT = setTimeout(()=>t.remove(), 2800); }
+
+/* ---------- country sheet ---------- */
+function photoGrid(list){ return `<div class="grid">${list.map(p=>`<button data-photo="${p.id}" style="background-image:url('${thumbURL(p)}')" aria-label="Foto ${esc(fmtDay(p.day))}">${p.gps?"":""}</button>`).join("")}</div>`; }
+function openCountry(code){
+  const sum = summary(); const e = sum.get(code);
+  S.sel = code; renderMapData();
+  const f = features.find(x=>x.id===code); if(f) zoomTo(f);
+  const ps = S.photos.filter(p=>p.country===code);
+  const visit = S.visits.find(v=>v.code===code);
+  const trips = [...new Set(ps.map(p=>p.tripId).filter(Boolean))].map(id=>S.trips.find(t=>t.id===id)).filter(Boolean);
+  const photoDays = new Set(ps.map(p=>p.day)).size;
+  let days = visit?.days ?? (e?.days || 0);
+  const contName = CONT[COUNTRIES[code]?.[1]] || "";
+  let body;
+  if(S.demo){ body = `<div class="kv"><div><b>${e?.days||0}</b><span>hari</span></div><div><b>0</b><span>foto</span></div><div><b>0</b><span>trip</span></div></div><p class="note">Ini data contoh. Keluar dari mode contoh lalu tambahkan foto Boss sendiri.</p>`; }
+  else if(!e){ body = `<p class="note">Belum ada jejak di ${esc(cname(code))}. Tambahkan foto dari sini, atau tandai saja kalau pernah ke sini tapi tidak punya fotonya.</p>
+      <div class="row"><button class="btn primary" data-act="add">Tambah foto</button><button class="btn ghost" id="cMark">Tandai pernah ke sini</button></div>`; }
+  else { body = `<div class="kv"><div><b>${days}</b><span>hari${visit?.days!=null?" (manual)":""}</span></div><div><b>${ps.length}</b><span>foto</span></div><div><b>${trips.length}</b><span>trip</span></div></div>
+      <div class="row" style="justify-content:space-between"><span class="note">Jumlah hari dihitung dari tanggal foto dan riwayat lokasi yang berbeda. Ubah kalau kurang pas.</span>
+      <div class="stepper"><button id="cMinus" aria-label="Kurangi hari">−</button><output id="cDays">${days}</output><button id="cPlus" aria-label="Tambah hari">+</button></div></div>
+      ${visit?.days!=null && ps.length ? `<button class="btn small ghost" id="cAuto">Pakai hitungan dari foto (${photoDays} hari)</button>` : ""}
+      ${trips.length ? `<div><div class="mhead">Trip</div><div class="chips">${trips.map(t=>`<button class="chip" data-trip="${t.id}">${esc(t.name)}</button>`).join("")}</div></div>` : ""}
+      ${ps.length ? `<div class="mhead">Foto <small>${ps.length}</small></div>${photoGrid(ps.slice().reverse())}` : ""}
+      ${!ps.length ? `<div class="row"><button class="btn danger small" id="cUnmark">Hapus tanda negara ini</button></div>` : ""}`; }
+  const sh = sheet(`${flag(code)} ${esc(cname(code))}`, body, esc(contName));
+  const setDays = async v => { v = Math.max(0, v); await put("visits", {code, days:v}); $("#cDays",sh).textContent = v; await refresh(true); };
+  $("#cMark",sh)?.addEventListener("click", async ()=>{ await put("visits",{code, days:1}); S.demo=false; closeSheet(); await refresh(); openCountry(code); });
+  $("#cMinus",sh)?.addEventListener("click", ()=>setDays(+$("#cDays",sh).textContent - 1));
+  $("#cPlus",sh)?.addEventListener("click", ()=>setDays(+$("#cDays",sh).textContent + 1));
+  $("#cAuto",sh)?.addEventListener("click", async ()=>{ await del("visits", code); closeSheet(); await refresh(); openCountry(code); });
+  $("#cUnmark",sh)?.addEventListener("click", async ()=>{ await del("visits", code); closeSheet(); await refresh(); toast(`${cname(code)} dihapus dari peta`); });
+  sh.addEventListener("click", ev => { const t = ev.target.closest("[data-trip]"); if(t){ openTrip(t.dataset.trip); } });
+  presetCountry = code;
+}
+let presetCountry = null;
+
+/* ---------- trips ---------- */
+function tripInfo(t){
+  const ps = S.photos.filter(p=>p.tripId===t.id);
+  const days = ps.map(p=>p.day).sort();
+  const cs = [...new Set(ps.map(p=>p.country).filter(Boolean))];
+  const cover = ps.find(p=>p.id===t.coverId) || ps[0];
+  return { ps, start: days[0], end: days[days.length-1], ndays: new Set(days).size, cs, cover };
+}
+function renderTrips(){
+  const v = $("#tripsView");
+  const list = S.trips.map(t=>({t, i:tripInfo(t)})).sort((a,b)=>(b.i.start||"9").localeCompare(a.i.start||"9"));
+  v.innerHTML = `<h1 class="vt">Trip</h1><p class="sub">${list.length ? `${list.length} perjalanan, terbaru di atas.` : "Setiap kali menambah foto, Boss bisa langsung mengelompokkannya jadi satu trip."}</p>
+    ${list.length ? `<div class="trips">${list.map(({t,i})=>`
+      <button class="trip" data-trip="${t.id}"><div class="cover" style="${i.cover?`background-image:url('${thumbURL(i.cover)}')`:""}">${i.cover?"":"Belum ada foto"}</div>
+      <div class="tb"><div class="tn">${esc(t.name)}</div><div class="tm">${i.start?fmtRange(i.start,i.end)+" · ":""}${i.ndays} hari · ${i.ps.length} foto</div><div class="flags">${i.cs.map(flag).join("")}</div></div></button>`).join("")}</div>`
+    : `<div class="panel"><h3>Belum ada trip</h3><p>Ketuk <b>Tambah foto</b>, pilih foto dari satu perjalanan, lalu beri nama tripnya. Contoh: "Tokyo bareng keluarga · Mar 2026".</p><div class="row"><button class="btn primary" data-act="add">Tambah foto</button></div></div>`}
+    <div class="row" style="margin-top:16px"><button class="btn ghost" id="newTrip">Buat trip kosong</button></div>`;
+  $("#newTrip").onclick = async () => { const t = {id:uid(), name:"Trip baru", notes:"", createdAt:Date.now()}; await put("trips",t); await refresh(); openTrip(t.id, true); };
+}
+function openTrip(id, focusName=false){
+  const t = S.trips.find(x=>x.id===id); if(!t) return;
+  const i = tripInfo(t);
+  const groups = new Map(); i.ps.forEach(p=>{ if(!groups.has(p.day)) groups.set(p.day,[]); groups.get(p.day).push(p); });
+  const dayKeys = [...groups.keys()].sort();
+  const body = `
+    <label class="f">Nama trip<input class="inp" id="tName" value="${esc(t.name)}"></label>
+    <div class="kv"><div><b>${i.ndays}</b><span>hari</span></div><div><b>${i.cs.length}</b><span>negara</span></div><div><b>${i.ps.length}</b><span>foto</span></div></div>
+    ${i.cs.length ? `<div class="chips">${i.cs.map(c=>`<button class="chip" data-country="${c}">${flag(c)} ${esc(cname(c))}</button>`).join("")}</div>` : ""}
+    <label class="f">Cerita dan kenangan<textarea class="inp" id="tNotes" placeholder="Apa yang paling diingat dari perjalanan ini? Makanan, orang yang ditemui, kejadian lucu…">${esc(t.notes||"")}</textarea></label>
+    <div class="row"><button class="btn primary small" id="tAdd">Tambah foto ke trip ini</button></div>
+    ${dayKeys.map((d,ix)=>{ const ps = groups.get(d); const cs=[...new Set(ps.map(p=>p.country).filter(Boolean))];
+      return `<div class="daygroup"><h4><b>Hari ${ix+1}</b> ${fmtDay(d)} ${cs.map(flag).join(" ")}</h4>${photoGrid(ps)}</div>`; }).join("")}
+    <div id="tDelWrap" class="row" style="margin-top:8px"><button class="btn danger small" id="tDel">Hapus trip</button></div>`;
+  const sh = sheet(esc(t.name), body, i.start ? fmtRange(i.start, i.end) : "Belum ada foto");
+  let saveT;
+  const save = () => { clearTimeout(saveT); saveT = setTimeout(async ()=>{ t.name = $("#tName",sh).value.trim() || "Trip"; t.notes = $("#tNotes",sh).value; await put("trips", t); sh.querySelector(".sh-head h2").firstChild.textContent = t.name; renderTrips(); }, 400); };
+  $("#tName",sh).addEventListener("input", save); $("#tNotes",sh).addEventListener("input", save);
+  if(focusName) setTimeout(()=>{ const n=$("#tName",sh); n.focus(); n.select(); }, 250);
+  $("#tAdd",sh).onclick = () => pickPhotos(t.id);
+  $("#tDel",sh).onclick = () => { $("#tDelWrap",sh).innerHTML = `<div class="confirm">Hapus trip ini? Foto tetap ada di album.<button class="btn danger small" id="tDelYes">Ya, hapus trip</button><button class="btn ghost small" id="tDelNo">Batal</button></div>`;
+    $("#tDelNo",sh).onclick = () => { closeSheet(); openTrip(id); };
+    $("#tDelYes",sh).onclick = async () => { for(const p of i.ps){ p.tripId = null; } await putMany("photos", i.ps); await del("trips", id); closeSheet(); await refresh(); toast("Trip dihapus"); }; };
+  sh.addEventListener("click", ev => { const c = ev.target.closest("[data-country]"); if(c){ closeAllSheets(); setTab("map"); openCountry(c.dataset.country); } });
+}
+
+/* ---------- album ---------- */
+function renderAlbum(){
+  const v = $("#albumView");
+  const noloc = S.photos.filter(p=>!p.country);
+  const cs = [...new Set(S.photos.map(p=>p.country).filter(Boolean))];
+  let list = S.photos.slice().reverse();
+  if(S.albumFilter === "noloc") list = noloc.slice().reverse();
+  else if(S.albumFilter === "fav") list = list.filter(p=>p.fav);
+  else if(S.albumFilter !== "all") list = list.filter(p=>p.country===S.albumFilter);
+  const months = new Map(); list.forEach(p=>{ const k = p.day.slice(0,7); if(!months.has(k)) months.set(k,[]); months.get(k).push(p); });
+  v.innerHTML = `<h1 class="vt">Album</h1><p class="sub">${S.photos.length ? `${S.photos.length} foto dari ${cs.length} negara.` : "Semua foto perjalanan Boss akan muncul di sini, diurutkan per bulan."}</p>
+    ${S.photos.length ? `<div class="chips"><button class="chip" data-filter="all" aria-pressed="${S.albumFilter==="all"}">Semua</button>
+      ${S.photos.some(p=>p.fav) ? `<button class="chip" data-filter="fav" aria-pressed="${S.albumFilter==="fav"}">★ Galeri website · ${S.photos.filter(p=>p.fav).length}</button>` : ""}
+      ${noloc.length ? `<button class="chip warn" data-filter="noloc" aria-pressed="${S.albumFilter==="noloc"}">Perlu lokasi · ${noloc.length}</button>` : ""}
+      ${cs.map(c=>`<button class="chip" data-filter="${c}" aria-pressed="${S.albumFilter===c}">${flag(c)} ${esc(cname(c))}</button>`).join("")}</div>
+      ${[...months.entries()].map(([k,ps])=>{ const [y,m]=k.split("-").map(Number); return `<div class="mhead">${MONTHS_L[m-1]} ${y} <small>${ps.length} foto</small></div>${photoGrid(ps)}`; }).join("")}`
+    : `<div class="panel"><h3>Album masih kosong</h3><p>Pilih beberapa foto dari galeri iPhone. Foto disimpan sebagai salinan di aplikasi ini, jadi galeri asli Boss tidak berubah.</p><div class="row"><button class="btn primary" data-act="add">Tambah foto</button></div></div>`}`;
+}
+
+/* ---------- photo viewer ---------- */
+function openViewer(id, list){
+  list = list || S.photos; let idx = list.findIndex(p=>p.id===id); if(idx<0) return;
+  const el = document.createElement("div"); el.className = "viewer"; document.body.appendChild(el);
+  const draw = () => {
+    const p = list[idx];
+    el.innerHTML = `<div class="vtop"><div class="meta"><b>${fmtDay(p.day)}</b> · ${p.takenAt.slice(11)}<br>${p.country ? flag(p.country)+" "+esc(cname(p.country)) : "Lokasi belum diatur"}${p.gps?"":" · tanpa GPS"}</div><button class="close" data-x aria-label="Tutup"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+      <div class="vimg" style="position:relative"><img src="${fullURL(p)}" alt="${esc(p.caption||"Foto perjalanan")}">
+      ${idx>0?`<button class="navbtn" data-prev style="left:8px" aria-label="Foto sebelumnya">‹</button>`:""}${idx<list.length-1?`<button class="navbtn" data-next style="right:8px" aria-label="Foto berikutnya">›</button>`:""}</div>
+      <div class="vbot"><input class="inp" id="vCap" placeholder="Tulis keterangan foto…" value="${esc(p.caption)}">
+      <div class="row" style="flex-wrap:nowrap"><select class="inp" id="vCountry" aria-label="Negara">${countryOptions(p.country, "Pilih negara…")}</select>
+      <select class="inp" id="vTrip" aria-label="Trip"><option value="">Tanpa trip</option>${tripOptions(p.tripId)}</select></div>
+      <button class="btn small" id="vFav" style="background:${p.fav?"#F2C14E":"rgba(255,255,255,.15)"};color:${p.fav?"#1a1300":"#fff"}">${p.fav?"★ Tampil di galeri website":"☆ Pilih untuk galeri website"}</button>
+      <div class="row" id="vDelWrap" style="justify-content:space-between"><span class="note" style="color:#bbb">${idx+1} / ${list.length}</span><button class="btn danger small" id="vDel">Hapus foto</button></div></div>`;
+    const cap = $("#vCap",el); let ct; cap.addEventListener("input", ()=>{ clearTimeout(ct); ct = setTimeout(async()=>{ p.caption = cap.value; await put("photos",p); },400); });
+    $("#vFav",el).onclick = async () => { p.fav = !p.fav; await put("photos",p); draw(); toast(p.fav ? "Ditambahkan ke galeri website" : "Dikeluarkan dari galeri website"); };
+    $("#vCountry",el).onchange = async e => { p.country = e.target.value || null; await put("photos",p); await refresh(true); draw(); };
+    $("#vTrip",el).onchange = async e => { p.tripId = e.target.value || null; await put("photos",p); await refresh(true); };
+    $("#vDel",el).onclick = () => { $("#vDelWrap",el).innerHTML = `<div class="confirm" style="color:#fff">Hapus foto ini dari Jejak? Foto asli di galeri tidak ikut terhapus.<button class="btn danger small" id="vYes">Hapus</button><button class="btn small" id="vNo" style="background:rgba(255,255,255,.15);color:#fff">Batal</button></div>`;
+      $("#vNo",el).onclick = draw;
+      $("#vYes",el).onclick = async () => { await del("photos", p.id); list.splice(idx,1); await refresh(true); if(!list.length){ close(); return; } idx = Math.min(idx, list.length-1); draw(); toast("Foto dihapus"); }; };
+  };
+  const close = () => { el.remove(); document.removeEventListener("keydown", onKey); refresh(true); };
+  const go = d => { const n = idx + d; if(n>=0 && n<list.length){ idx = n; draw(); } };
+  const onKey = e => { if(e.target.matches("input,select,textarea")) return; if(e.key==="ArrowLeft") go(-1); if(e.key==="ArrowRight") go(1); if(e.key==="Escape") close(); };
+  document.addEventListener("keydown", onKey);
+  el.addEventListener("click", e => { if(e.target.closest("[data-x]")) close(); else if(e.target.closest("[data-prev]")) go(-1); else if(e.target.closest("[data-next]")) go(1); });
+  let sx = null; el.addEventListener("touchstart", e => { if(e.target.closest(".vimg")) sx = e.touches[0].clientX; }, {passive:true});
+  el.addEventListener("touchend", e => { if(sx==null) return; const dx = e.changedTouches[0].clientX - sx; sx = null; if(Math.abs(dx) > 50) go(dx<0?1:-1); }, {passive:true});
+  draw();
+}
+
+/* ---------- stats & settings ---------- */
+function renderMore(){
+  const sum = summary(); const v = $("#moreView");
+  const byCont = {}; for(const c of sum.keys()){ const k = COUNTRIES[c]?.[1]; if(k) byCont[k] = (byCont[k]||0)+1; }
+  const totals = {}; for(const [c,[,k]] of Object.entries(COUNTRIES)) if(k) totals[k]=(totals[k]||0)+1;
+  const top = [...sum.entries()].sort((a,b)=>(b[1].days||0)-(a[1].days||0)).slice(0,8);
+  const maxD = top[0]?.[1].days || 1;
+  const years = new Map(); if(!S.demo) S.photos.forEach(p=>{ if(!p.country) return; const y=p.day.slice(0,4); if(!years.has(y)) years.set(y,new Set()); years.get(y).add(p.country); });
+  v.innerHTML = `<h1 class="vt">Statistik</h1><p class="sub">${S.demo ? "Menampilkan data contoh." : "Ringkasan semua jejak Boss."}</p>
+   <div class="panel"><h3>${sum.size} dari ${WORLD_TOTAL} negara</h3><div class="meter"><i style="width:${Math.min(100,sum.size/WORLD_TOTAL*100)}%"></i></div>
+     <div class="contlist">${Object.keys(CONT).filter(k=>k!=="AN"||byCont.AN).map(k=>`<div class="cont"><span>${CONT[k]}</span><b>${byCont[k]||0}</b></div>`).join("")}</div></div>
+   ${top.length ? `<div class="panel"><h3>Paling lama tinggal</h3>${top.map(([c,e])=>`<div style="display:flex;flex-direction:column;gap:4px"><div class="row" style="justify-content:space-between"><span>${flag(c)} ${esc(cname(c))}</span><b style="font-variant-numeric:tabular-nums">${e.days} hari</b></div><div class="meter"><i style="width:${(e.days||0)/maxD*100}%"></i></div></div>`).join("")}</div>` : ""}
+   ${years.size ? `<div class="panel"><h3>Per tahun</h3>${[...years.entries()].sort((a,b)=>b[0]-a[0]).map(([y,s])=>`<div class="row" style="justify-content:space-between"><b>${y}</b><span>${s.size} negara <span class="flags">${[...s].map(flag).join("")}</span></span></div>`).join("")}</div>` : ""}
+   <div class="panel"><h3>Galeri website</h3>
+     <p>Pilih foto terbaik dengan tombol ☆ saat membuka foto. Foto pilihan dikirim ke website galeri Boss. Lokasi GPS persis tidak ikut, hanya negara dan tanggal.</p>
+     <p><b>${S.photos.filter(p=>p.fav).length} foto dipilih</b>${S.photos.some(p=>p.fav) ? ` dari ${new Set(S.photos.filter(p=>p.fav).map(p=>p.country).filter(Boolean)).size} negara` : ""}.</p>
+     <label class="f">Judul website<input class="inp" id="siteTitle" value="${esc(SITE.title)}"></label>
+     <label class="f">Kalimat pembuka<input class="inp" id="siteTag" value="${esc(SITE.tagline)}"></label>
+     <label class="f">Nama Boss<input class="inp" id="siteAuthor" value="${esc(SITE.author)}" placeholder="Nama yang tampil di website"></label>
+     <div class="row"><button class="btn primary small" id="siteExport" ${S.photos.some(p=>p.fav)?"":"disabled"}>Ekspor untuk website</button><button class="btn ghost small" data-gofav>Lihat foto pilihan</button></div>
+     <p class="note">Kirim file hasil ekspor ke Claude untuk dipasang di website.</p></div>
+   <div class="panel"><h3>Sumber lain</h3>
+     <p>Isi peta dari riwayat lokasi tanpa menyimpan fotonya. Semua dibaca di HP ini.</p>
+     ${traceRows()}
+     <div class="row"><button class="btn primary small" id="tlImport">Impor Google Timeline</button><button class="btn ghost small" id="scanBtn">Pindai lokasi banyak foto</button></div>
+     <details class="note"><summary>Cara ekspor Google Timeline di iPhone</summary><ol style="padding-left:18px;margin:8px 0 0;display:flex;flex-direction:column;gap:4px">
+       <li>Buka Google Maps, ketuk foto profil, lalu <b>Linimasa Anda</b>.</li>
+       <li>Ketuk ikon <b>⋯</b> di kanan atas, pilih <b>Setelan Lokasi dan privasi</b>.</li>
+       <li>Gulir ke bawah, ketuk <b>Ekspor data Linimasa</b>, lalu simpan file-nya ke <b>File</b>.</li>
+       <li>Kembali ke sini, ketuk <b>Impor Google Timeline</b>, dan pilih file tersebut.</li></ol>
+       <p style="margin-top:6px">File dari Google Takeout lama (Riwayat Lokasi) juga bisa dibaca.</p></details></div>
+   <div class="panel"><h3>Privasi dan cadangan</h3>
+     <p>Foto, lokasi, dan catatan hanya disimpan di HP ini. Tidak ada akun dan tidak ada server. Artinya, kalau aplikasi atau data Safari dihapus, isinya ikut hilang. Simpan cadangan secara rutin, misalnya ke iCloud Drive.</p>
+     <p id="storeInfo"></p>
+     <div class="row"><button class="btn primary small" id="bExport">Simpan cadangan</button><button class="btn ghost small" id="bImport">Pulihkan dari cadangan</button></div>
+     <div class="row" id="wipeWrap"><button class="btn danger small" id="bWipe">Hapus semua data</button></div></div>
+   <p class="note">Jejak · data peta Natural Earth (domain publik). Batas negara disederhanakan, jadi foto yang diambil tepat di garis pantai atau perbatasan bisa saja salah negara. Ubah negaranya lewat Album.</p>`;
+  (async()=>{ try{ const e = await navigator.storage.estimate(); const p = await navigator.storage.persisted?.(); $("#storeInfo").textContent = `Terpakai ${(e.usage/1048576).toFixed(1)} MB di HP ini${p?" · penyimpanan permanen aktif":""}.`; }catch(err){} })();
+  $("#bExport").onclick = exportBackup;
+  ["siteTitle","siteTag","siteAuthor"].forEach(id => $("#"+id).addEventListener("input", () => { SITE.title = $("#siteTitle").value; SITE.tagline = $("#siteTag").value; SITE.author = $("#siteAuthor").value; clearTimeout(siteT); siteT = setTimeout(()=>put("meta",{key:"site", ...SITE}), 400); }));
+  $("#siteExport").onclick = exportSite;
+  v.querySelector("[data-gofav]").onclick = () => { S.albumFilter = S.photos.some(p=>p.fav) ? "fav" : "all"; renderAlbum(); setTab("album"); };
+  $("#tlImport").onclick = () => { const b = $("#tlPick"); b.value=""; b.click(); };
+  $("#scanBtn").onclick = () => { const b = $("#scanPick"); b.value=""; b.click(); };
+  v.querySelectorAll("[data-trdel]").forEach(b => b.onclick = async () => { const src = b.dataset.trdel; for(const t of S.trace.filter(t=>t.src===src)) await del("trace", t.key); await refresh(); toast("Data dihapus dari peta"); });
+  $("#bImport").onclick = () => { const b = $("#backupPick"); b.value=""; b.click(); };
+  $("#bWipe").onclick = () => { $("#wipeWrap").innerHTML = `<div class="confirm">Semua foto, trip, dan catatan di Jejak akan hilang. Foto asli di galeri tidak ikut terhapus.<button class="btn danger small" id="wYes">Ya, hapus semua</button><button class="btn ghost small" id="wNo">Batal</button></div>`;
+    $("#wNo").onclick = renderMore; $("#wYes").onclick = async () => { await clearAll(); await refresh(); toast("Semua data dihapus"); }; };
+}
+const b64 = blob => new Promise(r=>{ const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(blob); });
+async function exportBackup(){
+  toast("Menyiapkan cadangan…");
+  const photos = []; for(const p of S.photos){ photos.push({...p, full: await b64(p.full), thumb: await b64(p.thumb)}); }
+  const data = { app:"jejak", version:1, exportedAt:new Date().toISOString(), trips:S.trips, visits:S.visits, trace:S.trace, photos };
+  const name = `jejak-cadangan-${dayOf(new Date())}.json`;
+  const file = new File([JSON.stringify(data)], name, {type:"application/json"});
+  let dl = null; try{ dl = window.claude?.use ? await window.claude.use("downloads") : null; }catch(e){}
+  if(dl){ try{ await dl.save({filename:name, data:file}); toast("Cadangan tersimpan. Pindahkan file-nya ke iCloud Drive."); }catch(e){ if(e?.code!=="declined") toast("Cadangan tidak bisa disimpan di sini. Buka Jejak di Safari lalu coba lagi."); } return; }
+  try{ if(navigator.canShare?.({files:[file]})){ await navigator.share({files:[file], title:"Cadangan Jejak"}); return; } }catch(e){ if(e.name==="AbortError") return; }
+  const a = document.createElement("a"); a.href = URL.createObjectURL(file); a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  toast("Cadangan diunduh. Simpan file-nya ke iCloud Drive.");
+}
+const unb64 = async s => (await fetch(s)).blob();
+$("#backupPick").addEventListener("change", async e => {
+  const f = e.target.files[0]; if(!f) return;
+  try{ const data = JSON.parse(await f.text()); if(data.app !== "jejak") throw new Error("bukan cadangan");
+    const photos = []; for(const p of data.photos||[]){ photos.push({...p, full: await unb64(p.full), thumb: await unb64(p.thumb)}); }
+    await putMany("trips", data.trips||[]); await putMany("visits", data.visits||[]); await putMany("trace", data.trace||[]); await putMany("photos", photos);
+    S.demo = false; await refresh(); toast(`Dipulihkan: ${photos.length} foto, ${(data.trips||[]).length} trip`);
+  }catch(err){ toast("File ini bukan cadangan Jejak yang valid."); }
+});
+
+/* ---------- other sources: Google Timeline + location-only photo scan ---------- */
+/* ---------- public website export ---------- */
+const SITE = { title:"Around the World", tagline:"Photos and stories from the places I have wandered, one country at a time.", author:"" };
+let siteT;
+async function loadSite(){ try{ const m = await all("meta"); const x = m.find(r=>r.key==="site"); if(x) Object.assign(SITE, {title:x.title, tagline:x.tagline, author:x.author}); }catch(e){} }
+async function exportSite(){
+  const favs = S.photos.filter(p=>p.fav); if(!favs.length) return;
+  toast("Menyiapkan file website…");
+  const sum = summary(); const first = {};
+  S.photos.forEach(p=>{ if(p.country && (!first[p.country] || p.day < first[p.country])) first[p.country] = p.day; });
+  S.trace.forEach(t=>{ if(t.days[0] && (!first[t.code] || t.days[0] < first[t.code])) first[t.code] = t.days[0]; });
+  const countries = [...sum.entries()].map(([code,e])=>({code, days:e.days||0, first:(first[code]||"").slice(0,7)}));
+  const tripIds = [...new Set(favs.map(p=>p.tripId).filter(Boolean))];
+  const trips = tripIds.map(id=>S.trips.find(t=>t.id===id)).filter(Boolean).map(t=>{ const i = tripInfo(t); return {id:t.id, name:t.name, notes:t.notes||"", start:i.start, end:i.end, countries:i.cs, cover:(favs.find(p=>p.tripId===t.id)||{}).id}; }).filter(t=>t.start);
+  const photos = []; for(const p of favs){ photos.push({id:p.id, w:p.w, h:p.h, country:p.country, date:p.day, trip:p.tripId, caption:p.caption||"", data: await b64(p.full)}); }
+  const data = { format:"jejak-gallery", version:1, exportedAt:new Date().toISOString(), site:{...SITE}, countries, trips, photos };
+  const name = `jejak-website-${dayOf(new Date())}.json`;
+  const file = new File([JSON.stringify(data)], name, {type:"application/json"});
+  let dl = null; try{ dl = window.claude?.use ? await window.claude.use("downloads") : null; }catch(e){}
+  if(dl){ try{ await dl.save({filename:name, data:file}); toast("File website tersimpan. Kirim file ini ke Claude."); }catch(e){ if(e?.code!=="declined") toast("File tidak bisa disimpan di sini."); } return; }
+  try{ if(navigator.canShare?.({files:[file]})){ await navigator.share({files:[file], title:"Galeri website Jejak"}); return; } }catch(e){ if(e.name==="AbortError") return; }
+  const a = document.createElement("a"); a.href = URL.createObjectURL(file); a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  toast("File website diunduh. Kirim file ini ke Claude.");
+}
+const SRC_NAME = { gtl:"Google Timeline", scan:"Pindaian foto" };
+function traceRows(){
+  const by = {}; for(const t of S.trace){ (by[t.src] ||= {codes:new Set(), days:0}); by[t.src].codes.add(t.code); by[t.src].days += t.days.length; }
+  return Object.entries(by).map(([src,v]) => `<div class="row" style="justify-content:space-between"><span><b>${SRC_NAME[src]||src}</b> · ${v.codes.size} negara · ${v.days} hari</span><button class="btn ghost small" data-trdel="${src}">Hapus</button></div>`).join("");
+}
+function parseLatLng(v){
+  if(typeof v === "string"){ let m = v.match(/^geo:\s*(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?)/); if(m) return [+m[1], +m[2]];
+    m = v.match(/^\s*(-?\d+(?:\.\d+)?)°?\s*,\s*(-?\d+(?:\.\d+)?)°?\s*$/); if(m) return [+m[1], +m[2]]; return null; }
+  if(v && typeof v === "object"){ if(isFinite(v.latitudeE7) && isFinite(v.longitudeE7)) return [v.latitudeE7/1e7, v.longitudeE7/1e7];
+    if(v.latLng) return parseLatLng(v.latLng); }
+  return null;
+}
+const localDate = t => { if(typeof t !== "string") return null; const m = t.match(/^(\d{4}-\d{2}-\d{2})/); return m ? m[1] : null; };
+function datesBetween(a, b){ const out = []; if(!a) return out; if(!b || b < a) return [a];
+  let d = new Date(a+"T12:00:00Z"); const end = new Date(b+"T12:00:00Z"); let n = 0;
+  while(d <= end && n++ < 120){ out.push(d.toISOString().slice(0,10)); d = new Date(d.getTime()+86400000); } return out; }
+// Walk any Google location JSON shape and collect [lat, lon, [dates]] samples.
+function collectTimeline(root){
+  const pts = [];
+  const add = (ll, dates) => { if(ll && dates.length && Math.abs(ll[0]) <= 90 && Math.abs(ll[1]) <= 180) pts.push([ll[0], ll[1], dates]); };
+  const walk = (o, ctx) => {
+    if(Array.isArray(o)){ for(const x of o) walk(x, ctx); return; }
+    if(!o || typeof o !== "object") return;
+    const st = localDate(o.startTime) || localDate(o.duration?.startTimestamp) || localDate(o.timestamp) || localDate(o.timestampMs ? new Date(+o.timestampMs).toISOString() : null) || localDate(o.time);
+    const en = localDate(o.endTime) || localDate(o.duration?.endTimestamp);
+    const c = st ? { start: st, end: en || st } : ctx;
+    // visits stay for their whole span; everything else counts on its own date
+    if(o.visit){ add(parseLatLng(o.visit.topCandidate?.placeLocation), c ? datesBetween(c.start, c.end) : []); }
+    const dur = x => { const s0 = localDate(x?.duration?.startTimestamp) || (x?.duration?.startTimestampMs && new Date(+x.duration.startTimestampMs).toISOString().slice(0,10)); if(!s0) return c; const e0 = localDate(x.duration.endTimestamp) || (x.duration.endTimestampMs && new Date(+x.duration.endTimestampMs).toISOString().slice(0,10)); return {start:s0, end:e0||s0}; };
+    if(o.placeVisit){ const d = dur(o.placeVisit); add(parseLatLng(o.placeVisit.location), d ? datesBetween(d.start, d.end) : []); }
+    if(o.activity){ add(parseLatLng(o.activity.start), c ? [c.start] : []); add(parseLatLng(o.activity.end), c ? [c.end] : []); }
+    if(o.activitySegment){ const d = dur(o.activitySegment); add(parseLatLng(o.activitySegment.startLocation), d ? [d.start] : []); add(parseLatLng(o.activitySegment.endLocation), d ? [d.end] : []); }
+    if(o.point){ const t = localDate(o.time); add(parseLatLng(o.point), t ? [t] : (c ? [c.start] : [])); }
+    if(isFinite(o.latitudeE7) && !o.placeVisit && st){ add(parseLatLng(o), [st]); }
+    for(const k in o){ const v = o[k]; if(v && typeof v === "object" && !["visit","placeVisit","activity","activitySegment"].includes(k)) walk(v, c); }
+  };
+  walk(root, null);
+  return pts;
+}
+async function samplesToTrace(src, samples, prog){
+  const cache = new Map(); const byCode = new Map(); let i = 0;
+  for(const [lat, lon, dates] of samples){
+    if(++i % 400 === 0){ prog && (prog.innerHTML = `<div><b>Mencocokkan lokasi ${i.toLocaleString("id")} dari ${samples.length.toLocaleString("id")}</b><div class="meter"><i style="width:${Math.round(i/samples.length*100)}%"></i></div></div>`); await new Promise(r=>setTimeout(r)); }
+    const k = lat.toFixed(1)+","+lon.toFixed(1); let code = cache.get(k);
+    if(code === undefined){ code = countryAt(lon, lat); cache.set(k, code); }
+    if(!code) continue; let set = byCode.get(code); if(!set){ set = new Set(); byCode.set(code, set); } dates.forEach(d=>set.add(d));
+  }
+  const old = S.trace.filter(t=>t.src===src); const rows = [];
+  for(const [code, set] of byCode){ const prev = old.find(t=>t.code===code); const days = new Set([...(prev?.days||[]), ...set]);
+    rows.push({ key: src+":"+code, src, code, days: [...days].sort() }); }
+  await putMany("trace", rows);
+  return byCode;
+}
+function progressBox(text){ const p = document.createElement("div"); p.className = "progress"; p.innerHTML = `<div><b>${text}</b></div>`; document.body.appendChild(p); return p; }
+$("#tlPick").addEventListener("change", async e => {
+  const files = [...e.target.files]; if(!files.length) return;
+  const prog = progressBox("Membaca file Timeline…"); let samples = [];
+  try{ for(const f of files){ samples = samples.concat(collectTimeline(JSON.parse(await f.text()))); } }
+  catch(err){ prog.remove(); toast("File ini tidak bisa dibaca. Pastikan memilih file .json hasil ekspor Linimasa."); return; }
+  if(!samples.length){ prog.remove(); toast("Tidak ada lokasi di file ini. Coba file ekspor Linimasa yang lain."); return; }
+  const by = await samplesToTrace("gtl", samples, prog); prog.remove(); S.demo = false; didAutoZoom = false; await refresh();
+  const days = [...by.values()].reduce((a,s)=>a+s.size,0);
+  toast(`Timeline diimpor: ${by.size} negara, ${days} hari`); setTab("map");
+});
+$("#scanPick").addEventListener("change", async e => {
+  const files = [...e.target.files]; if(!files.length) return;
+  const prog = progressBox("Memindai foto…"); const samples = []; let noloc = 0;
+  for(let i=0;i<files.length;i++){
+    if(i % 10 === 0) prog.innerHTML = `<div><b>Memindai foto ${i+1} dari ${files.length}</b><div class="meter"><i style="width:${Math.round(i/files.length*100)}%"></i></div><span class="note">Hanya lokasi dan tanggal yang dibaca. Fotonya tidak disimpan.</span></div>`;
+    try{ const x = await exifr.parse(files[i]); const d = x && (x.DateTimeOriginal || x.CreateDate);
+      if(x && isFinite(x.latitude) && isFinite(x.longitude) && d instanceof Date && !isNaN(d)) samples.push([x.latitude, x.longitude, [dayOf(d)]]); else noloc++; }catch(err){ noloc++; }
+  }
+  const by = await samplesToTrace("scan", samples, prog); prog.remove(); S.demo = false; didAutoZoom = false; await refresh();
+  toast(`${samples.length} foto terpindai: ${by.size} negara` + (noloc ? ` · ${noloc} tanpa lokasi` : "")); setTab("map");
+});
+
+/* ---------- tabs & glue ---------- */
+function setTab(t){ S.tab = t; document.querySelectorAll("nav.tabs button").forEach(b=>b.setAttribute("aria-selected", b.dataset.tab===t));
+  ["map","trips","album","more"].forEach(k=>$(`#${k}View`).hidden = k!==t);
+  $("#fab").hidden = t === "more";
+  if(t==="map" && !W) layoutMap();
+}
+document.querySelector("nav.tabs").addEventListener("click", e => { const b = e.target.closest("button[data-tab]"); if(b) setTab(b.dataset.tab); });
+$("#fab").onclick = () => pickPhotos(null);
+document.addEventListener("click", async e => {
+  const a = e.target.closest("[data-act]");
+  if(a){ const act = a.dataset.act;
+    if(act==="add"){ pickPhotos(null); }
+    if(act==="demo"){ S.demo = true; didAutoZoom = false; await refresh(); }
+    if(act==="undemo"){ S.demo = false; didAutoZoom = false; svg.call(zoom.transform, d3.zoomIdentity); await refresh(); }
+    return; }
+  const ph = e.target.closest("[data-photo]"); if(ph){ const inTrip = ph.closest(".daygroup"); let list = null;
+    const ids = [...(ph.closest(".sh-body, .view")||document).querySelectorAll("[data-photo]")].map(x=>x.dataset.photo);
+    list = ids.map(id=>S.photos.find(p=>p.id===id)).filter(Boolean); openViewer(ph.dataset.photo, list); return; }
+  const tr = e.target.closest(".view [data-trip]"); if(tr){ openTrip(tr.dataset.trip); return; }
+  const fl = e.target.closest("[data-filter]"); if(fl){ S.albumFilter = fl.dataset.filter; renderAlbum(); }
+});
+async function refresh(keepSheets=false){
+  if(!S.demo) await load();
+  if(!["all","noloc","fav"].includes(S.albumFilter) && !S.photos.some(p=>p.country===S.albumFilter)) S.albumFilter="all";
+  if(S.albumFilter==="noloc" && !S.photos.some(p=>!p.country)) S.albumFilter="all";
+  if(S.albumFilter==="fav" && !S.photos.some(p=>p.fav)) S.albumFilter="all";
+  const sum = summary(); renderStats(sum); renderMapData(); renderTrips(); renderAlbum(); renderMore();
+}
+let rT; window.addEventListener("resize", ()=>{ clearTimeout(rT); rT = setTimeout(()=>{ if(S.tab==="map"){ layoutMap(); } else W = 0; }, 150); });
+
+(async () => {
+  await openDB();
+  try{ await load(); }catch(e){ memMode = true; }
+  await loadSite();
+  layoutMap(); await refresh();
+  if(memMode) toast("Penyimpanan HP tidak tersedia di mode ini. Data hanya bertahan sampai halaman ditutup.");
+  if("serviceWorker" in navigator && location.protocol === "https:"){ try{ navigator.serviceWorker.register("sw.js").catch(()=>{}); }catch(e){} }
+})();
+})();
+</script>
+
+</body>
+</html>
