@@ -381,7 +381,14 @@ $("#zoomReset").onclick = () => svg.transition().duration(400).call(zoom.transfo
 
 /* ---------- reverse geocoding, offline ---------- */
 function inBox(f, lon, lat, m=0){ const [[x0,y0],[x1,y1]] = f.bbox; if(lat < y0-m || lat > y1+m) return false; if(x0 <= x1) return lon >= x0-m && lon <= x1+m; return lon >= x0-m || lon <= x1+m; }
+// Microstates are too small for the simplified map polygons: match them by distance to their centre first.
+const MICRO = [["MC",43.7384,7.4246,2.5],["VA",41.9029,12.4534,0.6],["SM",43.9424,12.4578,8],["LI",47.166,9.555,12],["AD",42.5063,1.5218,14],
+  ["SG",1.3521,103.8198,25],["BH",26.0667,50.5577,25],["MT",35.9375,14.3754,25],["HK",22.3193,114.1694,30],["MO",22.1987,113.5439,8]];
+function microAt(lon, lat){ let best = null, bd = Infinity;
+  for(const [c,la,lo,r] of MICRO){ const d = d3.geoDistance([lon,lat],[lo,la]) * 6371; if(d <= r && d < bd){ best = c; bd = d; } }
+  return best; }
 function countryAt(lon, lat){
+  const m = microAt(lon, lat); if(m) return m;
   for(const f of features) if(inBox(f,lon,lat) && d3.geoContains(f,[lon,lat])) return f.id;
   // near the coast: search a small ring (≈ up to 35 km)
   for(const r of [0.08,0.16,0.32]) for(let a=0;a<360;a+=45){ const lo = lon + r*Math.cos(a*Math.PI/180), la = lat + r*Math.sin(a*Math.PI/180);
