@@ -9,6 +9,7 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Waypoint">
+<meta name="color-scheme" content="light">
 <meta name="theme-color" content="#FAFAF9">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
@@ -17,6 +18,7 @@
 <style>
 /* Layout: one-screen app — header with stats, a full-bleed view (map / trips / album / more), bottom tab bar, floating add button. */
 :root{
+  color-scheme:light;
   --ocean:#F3F3F1; --land:#E4E4E1; --land-line:#D2D2CE;
   --v1:#D6E0E8; --v2:#A7BCCC; --v3:#4E6E85; --v4:#2B4152;
   --ink:#141414; --muted:#6E6E6C; --line:#E8E8E6; --surface:#FFFFFF; --bg:#FAFAF9;
@@ -25,18 +27,6 @@
   --f-display:"Instrument Serif", Georgia, "Times New Roman", serif;
   --f-body:"DM Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
 }
-@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
-  --ocean:#131315; --land:#232326; --land-line:#303034;
-  --v1:#2A3945; --v2:#3F5869; --v3:#93B3C9; --v4:#CFE0EC;
-  --ink:#EDEDEC; --muted:#9A9A98; --line:#27272A; --surface:#161618; --bg:#0E0E0F;
-  --accent:#93B3C9; --accent-ink:#0E141A; --warn:#E3B04B; --chip:#1F1F22;
-  --shadow:0 10px 30px rgba(0,0,0,.5); color-scheme:dark;}}
-:root[data-theme="dark"]{
-  --ocean:#131315; --land:#232326; --land-line:#303034;
-  --v1:#2A3945; --v2:#3F5869; --v3:#93B3C9; --v4:#CFE0EC;
-  --ink:#EDEDEC; --muted:#9A9A98; --line:#27272A; --surface:#161618; --bg:#0E0E0F;
-  --accent:#93B3C9; --accent-ink:#0E141A; --warn:#E3B04B; --chip:#1F1F22;
-  --shadow:0 10px 30px rgba(0,0,0,.5); color-scheme:dark;}
 *,*::before,*::after{box-sizing:border-box}
 html,body{height:100%}
 body{background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:15px;-webkit-font-smoothing:antialiased;overflow:hidden;-webkit-tap-highlight-color:transparent}
