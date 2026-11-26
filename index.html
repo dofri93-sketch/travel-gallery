@@ -7,27 +7,27 @@
 <meta name="claude:viewport-fit-sides" content="cover">
 <meta name="description" content="A travel photo gallery: the countries I have visited and my favourite photos from each.">
 <meta property="og:type" content="website">
-<meta name="theme-color" content="#0C1314">
+<meta name="theme-color" content="#FAFAF9">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@600;800;900&family=Manrope:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600&family=DM+Mono:wght@400;500&display=swap">
 <style>
 /* Layout: a travelogue in four stops — photo hero, world map with passport stamps, masonry gallery, boarding-pass journeys. */
 :root{
-  --bg:#EDF0EC; --paper:#F8FAF7; --ink:#10201F; --muted:#56696A; --line:#CFD8D3;
-  --accent:#D9502F; --visited:#2C7C78; --visited-2:#7FBFB2; --land:#D5DCD6; --sea:#E3E9E4;
-  --stamp:#1E5E73; --overlay:rgba(8,14,15,.62);
-  --f-display:"Big Shoulders Display", "Arial Narrow", Impact, sans-serif;
-  --f-body:"Manrope", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
-  --f-mono:"IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  --bg:#FAFAF9; --paper:#FFFFFF; --ink:#141414; --muted:#6E6E6C; --line:#E8E8E6;
+  --accent:#4E6E85; --visited:#4E6E85; --visited-2:#BFCDD8; --land:#ECECEA; --sea:#F3F3F1;
+  --stamp:#3C3C3B; --overlay:rgba(10,10,10,.55);
+  --f-display:"Instrument Serif", Georgia, "Times New Roman", serif;
+  --f-body:"DM Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --f-mono:"DM Mono", ui-monospace, "SF Mono", Menlo, monospace;
 }
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
-  --bg:#0C1314; --paper:#131D1F; --ink:#E8EEEA; --muted:#93A6A3; --line:#253335;
-  --accent:#FF7A5C; --visited:#5FC1B0; --visited-2:#2F7C72; --land:#1E2A2C; --sea:#101A1C;
-  --stamp:#8CC9DA; --overlay:rgba(4,8,9,.7); color-scheme:dark;}}
+  --bg:#0E0E0F; --paper:#161618; --ink:#EDEDEC; --muted:#9A9A98; --line:#27272A;
+  --accent:#93B3C9; --visited:#93B3C9; --visited-2:#3A4F5E; --land:#1E1E21; --sea:#131315;
+  --stamp:#CFCFCD; --overlay:rgba(5,5,6,.7); color-scheme:dark;}}
 :root[data-theme="dark"]{
-  --bg:#0C1314; --paper:#131D1F; --ink:#E8EEEA; --muted:#93A6A3; --line:#253335;
-  --accent:#FF7A5C; --visited:#5FC1B0; --visited-2:#2F7C72; --land:#1E2A2C; --sea:#101A1C;
-  --stamp:#8CC9DA; --overlay:rgba(4,8,9,.7); color-scheme:dark;}
+  --bg:#0E0E0F; --paper:#161618; --ink:#EDEDEC; --muted:#9A9A98; --line:#27272A;
+  --accent:#93B3C9; --visited:#93B3C9; --visited-2:#3A4F5E; --land:#1E1E21; --sea:#131315;
+  --stamp:#CFCFCD; --overlay:rgba(5,5,6,.7); color-scheme:dark;}
 *,*::before,*::after{box-sizing:border-box}
 html{scroll-behavior:smooth}
 @media (prefers-reduced-motion: reduce){html{scroll-behavior:auto}*{animation:none!important;transition:none!important}}
@@ -126,6 +126,38 @@ footer .row{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;b
 .lb .nav-b.prev{left:max(10px,env(safe-area-inset-left,0px))}.lb .nav-b.next{right:max(10px,env(safe-area-inset-right,0px))}
 .lb svg{width:18px;height:18px}
 @media (max-width:640px){.nav ul{gap:14px}.nav ul a{font-size:13px}.hero .caption{display:none}.masonry{columns:2 150px;column-gap:8px}.ph{margin-bottom:8px}.ph figcaption .where{font-size:16px}.ph figcaption .when{display:none}.lb .nav-b{display:none}}
+</style>
+<style>
+/* Minimal gallery refresh: one refined serif display used sparingly, clean sans body, near-white/near-black neutrals, one muted slate-blue accent, thin rules instead of stamp/ticket decoration. */
+.hero h1,.shead h2,footer .big,.nav .brand,.lb .info h4,.maptip b,.ph figcaption .where,.route,.stamp .code{text-transform:none;font-weight:400;letter-spacing:-.01em}
+.hero h1{font-size:clamp(56px,11vw,148px);line-height:.95}
+.nav .brand{font-size:24px}
+.shead h2{font-size:clamp(36px,5.5vw,58px);line-height:1}
+footer .big{font-size:clamp(34px,6vw,64px);line-height:1;font-style:italic}
+.ph figcaption .where{font-size:20px}
+.route{font-size:28px;gap:10px}
+.mono,.hero .statline,.stamp .meta,.ph figcaption .when{letter-spacing:.14em}
+.hero .statline b{color:#fff;font-weight:500}
+.hero::before{background:linear-gradient(180deg,rgba(0,0,0,.42) 0%,rgba(0,0,0,0) 32%,rgba(0,0,0,.08) 58%,rgba(0,0,0,.7) 100%)}
+section.block{padding-block:clamp(64px,9vw,104px) 24px}
+/* stamps -> quiet cards */
+.stamps{gap:0;border-top:1px solid var(--line)}
+.stamp,.stamp:nth-child(n){transform:none;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:16px 4px;color:var(--ink);transition:color .2s}
+.stamp::after{display:none}
+.stamp:hover,.stamp[aria-pressed="true"]{transform:none;color:var(--accent)}
+.stamp .code{font-size:30px}
+.stamp .meta{color:var(--muted)}
+/* boarding pass -> simple card with hairline divider */
+.pass{border-radius:4px;border-color:var(--line)}
+.pass .body{border-left:1px solid var(--line)}
+.pass .body::before,.pass .body::after{display:none}
+.ph,.mapbox{border-radius:4px}
+.ph img{transition:transform .7s ease}
+.ph:hover img{transform:scale(1.025)}
+.chip{font-weight:500;background:transparent}
+.sample{border-radius:999px}
+body{line-height:1.65}
+@media (max-width:520px){.pass .body{border-left:0;border-top:1px solid var(--line)}}
 </style>
 <style>:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0}[hidden]{display:none!important}img{max-width:100%}</style>
 </head>
