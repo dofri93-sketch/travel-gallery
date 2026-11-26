@@ -3,39 +3,39 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Jejak</title>
+<title>Waypoint</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="apple-mobile-web-app-title" content="Jejak">
-<meta name="theme-color" content="#F2F4F1">
+<meta name="apple-mobile-web-app-title" content="Waypoint">
+<meta name="theme-color" content="#FAFAF9">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Inter:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600&family=DM+Mono:wght@400;500&display=swap">
 <style>
 /* Layout: one-screen app — header with stats, a full-bleed view (map / trips / album / more), bottom tab bar, floating add button. */
 :root{
-  --ocean:#EEF2EF; --land:#DCE1DC; --land-line:#C6CDC7;
-  --v1:#B9DCD2; --v2:#6FB3A6; --v3:#2C7C78; --v4:#14474B;
-  --ink:#16292B; --muted:#5E6F6E; --line:#D5DCD7; --surface:#FFFFFF; --bg:#F2F4F1;
-  --accent:#E0563A; --accent-ink:#FFFFFF; --warn:#B7791F; --chip:#E7ECE8;
-  --shadow:0 10px 30px rgba(20,50,50,.14);
-  --f-display:"Bricolage Grotesque", ui-sans-serif, system-ui, -apple-system, sans-serif;
-  --f-body:"Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --ocean:#F3F3F1; --land:#E4E4E1; --land-line:#D2D2CE;
+  --v1:#D6E0E8; --v2:#A7BCCC; --v3:#4E6E85; --v4:#2B4152;
+  --ink:#141414; --muted:#6E6E6C; --line:#E8E8E6; --surface:#FFFFFF; --bg:#FAFAF9;
+  --accent:#4E6E85; --accent-ink:#FFFFFF; --warn:#A8741E; --chip:#F0F0EE;
+  --shadow:0 10px 30px rgba(0,0,0,.08);
+  --f-display:"Instrument Serif", Georgia, "Times New Roman", serif;
+  --f-body:"DM Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
 }
 @media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
-  --ocean:#0E1618; --land:#253031; --land-line:#334041;
-  --v1:#2D5A55; --v2:#3F8C83; --v3:#5FC1B0; --v4:#A6EBDD;
-  --ink:#E7EFEC; --muted:#93A5A2; --line:#2A3637; --surface:#172124; --bg:#0F181A;
-  --accent:#F07255; --accent-ink:#1A0D09; --warn:#E3B04B; --chip:#223032;
+  --ocean:#131315; --land:#232326; --land-line:#303034;
+  --v1:#2A3945; --v2:#3F5869; --v3:#93B3C9; --v4:#CFE0EC;
+  --ink:#EDEDEC; --muted:#9A9A98; --line:#27272A; --surface:#161618; --bg:#0E0E0F;
+  --accent:#93B3C9; --accent-ink:#0E141A; --warn:#E3B04B; --chip:#1F1F22;
   --shadow:0 10px 30px rgba(0,0,0,.5); color-scheme:dark;}}
 :root[data-theme="dark"]{
-  --ocean:#0E1618; --land:#253031; --land-line:#334041;
-  --v1:#2D5A55; --v2:#3F8C83; --v3:#5FC1B0; --v4:#A6EBDD;
-  --ink:#E7EFEC; --muted:#93A5A2; --line:#2A3637; --surface:#172124; --bg:#0F181A;
-  --accent:#F07255; --accent-ink:#1A0D09; --warn:#E3B04B; --chip:#223032;
+  --ocean:#131315; --land:#232326; --land-line:#303034;
+  --v1:#2A3945; --v2:#3F5869; --v3:#93B3C9; --v4:#CFE0EC;
+  --ink:#EDEDEC; --muted:#9A9A98; --line:#27272A; --surface:#161618; --bg:#0E0E0F;
+  --accent:#93B3C9; --accent-ink:#0E141A; --warn:#E3B04B; --chip:#1F1F22;
   --shadow:0 10px 30px rgba(0,0,0,.5); color-scheme:dark;}
 *,*::before,*::after{box-sizing:border-box}
 html,body{height:100%}
@@ -73,7 +73,7 @@ main{flex:1;min-height:0;position:relative}
 .mapbtns{position:absolute;right:max(12px,env(safe-area-inset-right,0px));top:12px;display:flex;flex-direction:column;gap:6px}
 .iconbtn{width:38px;height:38px;border-radius:10px;border:1px solid var(--line);background:var(--surface);display:grid;place-items:center;box-shadow:var(--shadow)}
 .iconbtn svg{width:18px;height:18px}
-.empty-card{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(340px,calc(100% - 32px));background:var(--surface);border-radius:16px;padding:20px;box-shadow:var(--shadow);display:flex;flex-direction:column;gap:12px}
+.empty-card{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:min(340px,calc(100% - 32px));background:var(--surface);border-radius:12px;padding:20px;box-shadow:var(--shadow);display:flex;flex-direction:column;gap:12px}
 .empty-card h2{font-family:var(--f-display);font-size:22px;margin:0;text-wrap:balance}
 .empty-card p{margin:0;color:var(--muted);line-height:1.5}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
@@ -95,7 +95,7 @@ nav.tabs button[aria-selected="true"] svg{color:var(--accent)}
 h1.vt{font-family:var(--f-display);font-size:28px;margin:0 0 4px;letter-spacing:-.02em}
 .sub{color:var(--muted);margin:0 0 16px;line-height:1.45}
 .trips{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px}
-.trip{background:var(--surface);border-radius:16px;overflow:hidden;border:1px solid var(--line);display:flex;flex-direction:column;text-align:left;padding:0}
+.trip{background:var(--surface);border-radius:12px;overflow:hidden;border:1px solid var(--line);display:flex;flex-direction:column;text-align:left;padding:0}
 .trip .cover{aspect-ratio:16/9;width:100%;max-width:100%;background:var(--chip) center/cover no-repeat;display:grid;place-items:center;color:var(--muted);font-size:13px}
 .trip .tb{padding:12px 14px 14px;display:flex;flex-direction:column;gap:4px}
 .trip .tn{font-family:var(--f-display);font-weight:700;font-size:19px}
@@ -111,7 +111,7 @@ h1.vt{font-family:var(--f-display);font-size:28px;margin:0 0 4px;letter-spacing:
 .mhead{font-family:var(--f-display);font-weight:700;font-size:17px;margin:18px 0 8px;display:flex;justify-content:space-between;align-items:baseline;gap:8px}
 .mhead small{font-family:var(--f-body);font-weight:400;font-size:12px;color:var(--muted)}
 .mhead:first-child{margin-top:4px}
-.panel{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:10px;margin-bottom:14px}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:10px;margin-bottom:14px}
 .panel h3{margin:0;font-family:var(--f-display);font-size:18px}
 .panel p{margin:0;color:var(--muted);line-height:1.5;font-size:14px}
 .meter{height:8px;background:var(--chip);border-radius:99px;overflow:hidden}
@@ -120,7 +120,7 @@ h1.vt{font-family:var(--f-display);font-size:28px;margin:0 0 4px;letter-spacing:
 .cont{background:var(--chip);border-radius:10px;padding:8px 10px;font-size:13px;display:flex;justify-content:space-between;font-variant-numeric:tabular-nums}
 /* sheets */
 .scrim{position:fixed;inset:0;background:rgba(10,20,20,.45);z-index:20;display:flex;align-items:flex-end;justify-content:center}
-.sheet{background:var(--bg);width:min(640px,100%);max-height:92%;border-radius:20px 20px 0 0;display:flex;flex-direction:column;box-shadow:var(--shadow);animation:up .22s ease-out}
+.sheet{background:var(--bg);width:min(640px,100%);max-height:92%;border-radius:14px 20px 0 0;display:flex;flex-direction:column;box-shadow:var(--shadow);animation:up .22s ease-out}
 @keyframes up{from{transform:translateY(30px);opacity:.6}to{transform:none;opacity:1}}
 @media (prefers-reduced-motion: reduce){.sheet{animation:none}.country{transition:none}}
 .sh-head{padding-left:max(18px,env(safe-area-inset-left,0px));padding-right:max(18px,env(safe-area-inset-right,0px));padding-block:14px 10px;display:flex;align-items:flex-start;gap:12px;border-bottom:1px solid var(--line)}
@@ -155,12 +155,17 @@ textarea.inp{min-height:110px;resize:vertical;line-height:1.5}
 .viewer .close{background:rgba(255,255,255,.15);color:#fff}
 .viewer .navbtn{position:absolute;top:50%;transform:translateY(-50%);background:rgba(255,255,255,.12);border:0;color:#fff;width:40px;height:56px;border-radius:10px}
 .progress{position:fixed;inset:0;z-index:40;background:rgba(10,20,20,.55);display:grid;place-items:center}
-.progress div{background:var(--surface);padding:20px 24px;border-radius:16px;min-width:240px;display:flex;flex-direction:column;gap:10px;box-shadow:var(--shadow)}
+.progress div{background:var(--surface);padding:20px 24px;border-radius:12px;min-width:240px;display:flex;flex-direction:column;gap:10px;box-shadow:var(--shadow)}
 .toast{position:fixed;left:50%;bottom:calc(90px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;z-index:50;font-size:14px;box-shadow:var(--shadow);max-width:calc(100% - 32px)}
 .daygroup{display:flex;flex-direction:column;gap:6px}
 .daygroup h4{margin:6px 0 0;font-size:13px;color:var(--muted);font-weight:600;display:flex;gap:6px;align-items:center;font-variant-numeric:tabular-nums}
 .daygroup h4 b{color:var(--ink);font-family:var(--f-display);font-size:15px}
 .confirm{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:14px}
+/* Match gallery theme: serif display at regular weight. */
+.wordmark,.stat b,.trip .tn,.mhead,h1,h2,h3{font-weight:400}
+.wordmark{font-size:28px;letter-spacing:-.01em}
+.stat b{font-size:26px;line-height:1}
+.stat span{font-family:"DM Mono",ui-monospace,Menlo,monospace;font-size:10px;letter-spacing:.12em}
 </style>
 <style>:root{padding-top:env(safe-area-inset-top,0px)}body{margin:0}[hidden]{display:none!important}img{max-width:100%}</style>
 </head>
@@ -170,9 +175,9 @@ textarea.inp{min-height:110px;resize:vertical;line-height:1.5}
 <div class="app">
   <header class="top">
     <div class="brand">
-      <div class="wordmark" aria-label="Jejak">
+      <div class="wordmark" aria-label="Waypoint">
         <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><ellipse cx="9" cy="15.5" rx="3.6" ry="5" fill="var(--v3)" transform="rotate(-12 9 15.5)"/><ellipse cx="16" cy="7.5" rx="3" ry="4.2" fill="var(--accent)" transform="rotate(14 16 7.5)"/></svg>
-        Jejak
+        Waypoint
       </div>
       <div class="lock"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>Tersimpan di HP</div>
     </div>
@@ -356,7 +361,7 @@ function renderMapData(){
   const hasData = sum.size > 0;
   const leg = $("#legend"); leg.hidden = !hasData;
   leg.innerHTML = `<div>Lama tinggal</div><div class="ramp"><i style="background:var(--v1)"></i><i style="background:var(--v2)"></i><i style="background:var(--v3)"></i><i style="background:var(--v4)"></i></div><div class="ramp-l"><span>1</span><span>3</span><span>7</span><span>14+ hari</span></div>`;
-  $("#mapEmpty").innerHTML = hasData ? "" : `<div class="empty-card"><h2>Peta Boss masih kosong</h2><p>Tambahkan foto perjalanan dari galeri. Jejak membaca lokasi dan tanggal di dalam foto, lalu mewarnai negara yang pernah dikunjungi dan menghitung harinya.</p><div class="row"><button class="btn primary" data-act="add">Tambah foto</button><button class="btn ghost" data-act="demo">Lihat contoh</button></div></div>`;
+  $("#mapEmpty").innerHTML = hasData ? "" : `<div class="empty-card"><h2>Peta Boss masih kosong</h2><p>Tambahkan foto perjalanan dari galeri. Waypoint membaca lokasi dan tanggal di dalam foto, lalu mewarnai negara yang pernah dikunjungi dan menghitung harinya.</p><div class="row"><button class="btn primary" data-act="add">Tambah foto</button><button class="btn ghost" data-act="demo">Lihat contoh</button></div></div>`;
   $("#demoBanner").innerHTML = S.demo ? `<div class="demo-banner">Ini data contoh <button data-act="undemo">Keluar</button></div>` : "";
 }
 function zoomTo(f){ if(!zoom) return; const [[x0,y0],[x1,y1]] = path.bounds(f); const k = Math.min(40, 0.8/Math.max((x1-x0)/W,(y1-y0)/H));
@@ -588,7 +593,7 @@ function openViewer(id, list){
     $("#vFav",el).onclick = async () => { p.fav = !p.fav; await put("photos",p); draw(); toast(p.fav ? "Ditambahkan ke galeri website" : "Dikeluarkan dari galeri website"); };
     $("#vCountry",el).onchange = async e => { p.country = e.target.value || null; await put("photos",p); await refresh(true); draw(); };
     $("#vTrip",el).onchange = async e => { p.tripId = e.target.value || null; await put("photos",p); await refresh(true); };
-    $("#vDel",el).onclick = () => { $("#vDelWrap",el).innerHTML = `<div class="confirm" style="color:#fff">Hapus foto ini dari Jejak? Foto asli di galeri tidak ikut terhapus.<button class="btn danger small" id="vYes">Hapus</button><button class="btn small" id="vNo" style="background:rgba(255,255,255,.15);color:#fff">Batal</button></div>`;
+    $("#vDel",el).onclick = () => { $("#vDelWrap",el).innerHTML = `<div class="confirm" style="color:#fff">Hapus foto ini dari Waypoint? Foto asli di galeri tidak ikut terhapus.<button class="btn danger small" id="vYes">Hapus</button><button class="btn small" id="vNo" style="background:rgba(255,255,255,.15);color:#fff">Batal</button></div>`;
       $("#vNo",el).onclick = draw;
       $("#vYes",el).onclick = async () => { await del("photos", p.id); list.splice(idx,1); await refresh(true); if(!list.length){ close(); return; } idx = Math.min(idx, list.length-1); draw(); toast("Foto dihapus"); }; };
   };
@@ -638,7 +643,7 @@ function renderMore(){
      <p id="storeInfo"></p>
      <div class="row"><button class="btn primary small" id="bExport">Simpan cadangan</button><button class="btn ghost small" id="bImport">Pulihkan dari cadangan</button></div>
      <div class="row" id="wipeWrap"><button class="btn danger small" id="bWipe">Hapus semua data</button></div></div>
-   <p class="note">Jejak · data peta Natural Earth (domain publik). Batas negara disederhanakan, jadi foto yang diambil tepat di garis pantai atau perbatasan bisa saja salah negara. Ubah negaranya lewat Album.</p>`;
+   <p class="note">Waypoint · data peta Natural Earth (domain publik). Batas negara disederhanakan, jadi foto yang diambil tepat di garis pantai atau perbatasan bisa saja salah negara. Ubah negaranya lewat Album.</p>`;
   (async()=>{ try{ const e = await navigator.storage.estimate(); const p = await navigator.storage.persisted?.(); $("#storeInfo").textContent = `Terpakai ${(e.usage/1048576).toFixed(1)} MB di HP ini${p?" · penyimpanan permanen aktif":""}.`; }catch(err){} })();
   $("#bExport").onclick = exportBackup;
   ["siteTitle","siteTag","siteAuthor"].forEach(id => $("#"+id).addEventListener("input", () => { SITE.title = $("#siteTitle").value; SITE.tagline = $("#siteTag").value; SITE.author = $("#siteAuthor").value; clearTimeout(siteT); siteT = setTimeout(()=>put("meta",{key:"site", ...SITE}), 400); }));
@@ -648,30 +653,30 @@ function renderMore(){
   $("#scanBtn").onclick = () => { const b = $("#scanPick"); b.value=""; b.click(); };
   v.querySelectorAll("[data-trdel]").forEach(b => b.onclick = async () => { const src = b.dataset.trdel; for(const t of S.trace.filter(t=>t.src===src)) await del("trace", t.key); await refresh(); toast("Data dihapus dari peta"); });
   $("#bImport").onclick = () => { const b = $("#backupPick"); b.value=""; b.click(); };
-  $("#bWipe").onclick = () => { $("#wipeWrap").innerHTML = `<div class="confirm">Semua foto, trip, dan catatan di Jejak akan hilang. Foto asli di galeri tidak ikut terhapus.<button class="btn danger small" id="wYes">Ya, hapus semua</button><button class="btn ghost small" id="wNo">Batal</button></div>`;
+  $("#bWipe").onclick = () => { $("#wipeWrap").innerHTML = `<div class="confirm">Semua foto, trip, dan catatan di Waypoint akan hilang. Foto asli di galeri tidak ikut terhapus.<button class="btn danger small" id="wYes">Ya, hapus semua</button><button class="btn ghost small" id="wNo">Batal</button></div>`;
     $("#wNo").onclick = renderMore; $("#wYes").onclick = async () => { await clearAll(); await refresh(); toast("Semua data dihapus"); }; };
 }
 const b64 = blob => new Promise(r=>{ const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(blob); });
 async function exportBackup(){
   toast("Menyiapkan cadangan…");
   const photos = []; for(const p of S.photos){ photos.push({...p, full: await b64(p.full), thumb: await b64(p.thumb)}); }
-  const data = { app:"jejak", version:1, exportedAt:new Date().toISOString(), trips:S.trips, visits:S.visits, trace:S.trace, photos };
-  const name = `jejak-cadangan-${dayOf(new Date())}.json`;
+  const data = { app:"waypoint", version:1, exportedAt:new Date().toISOString(), trips:S.trips, visits:S.visits, trace:S.trace, photos };
+  const name = `waypoint-cadangan-${dayOf(new Date())}.json`;
   const file = new File([JSON.stringify(data)], name, {type:"application/json"});
   let dl = null; try{ dl = window.claude?.use ? await window.claude.use("downloads") : null; }catch(e){}
-  if(dl){ try{ await dl.save({filename:name, data:file}); toast("Cadangan tersimpan. Pindahkan file-nya ke iCloud Drive."); }catch(e){ if(e?.code!=="declined") toast("Cadangan tidak bisa disimpan di sini. Buka Jejak di Safari lalu coba lagi."); } return; }
-  try{ if(navigator.canShare?.({files:[file]})){ await navigator.share({files:[file], title:"Cadangan Jejak"}); return; } }catch(e){ if(e.name==="AbortError") return; }
+  if(dl){ try{ await dl.save({filename:name, data:file}); toast("Cadangan tersimpan. Pindahkan file-nya ke iCloud Drive."); }catch(e){ if(e?.code!=="declined") toast("Cadangan tidak bisa disimpan di sini. Buka Waypoint di Safari lalu coba lagi."); } return; }
+  try{ if(navigator.canShare?.({files:[file]})){ await navigator.share({files:[file], title:"Cadangan Waypoint"}); return; } }catch(e){ if(e.name==="AbortError") return; }
   const a = document.createElement("a"); a.href = URL.createObjectURL(file); a.download = name; document.body.appendChild(a); a.click(); a.remove();
   toast("Cadangan diunduh. Simpan file-nya ke iCloud Drive.");
 }
 const unb64 = async s => (await fetch(s)).blob();
 $("#backupPick").addEventListener("change", async e => {
   const f = e.target.files[0]; if(!f) return;
-  try{ const data = JSON.parse(await f.text()); if(data.app !== "jejak") throw new Error("bukan cadangan");
+  try{ const data = JSON.parse(await f.text()); if(data.app !== "jejak" && data.app !== "waypoint") throw new Error("bukan cadangan");
     const photos = []; for(const p of data.photos||[]){ photos.push({...p, full: await unb64(p.full), thumb: await unb64(p.thumb)}); }
     await putMany("trips", data.trips||[]); await putMany("visits", data.visits||[]); await putMany("trace", data.trace||[]); await putMany("photos", photos);
     S.demo = false; await refresh(); toast(`Dipulihkan: ${photos.length} foto, ${(data.trips||[]).length} trip`);
-  }catch(err){ toast("File ini bukan cadangan Jejak yang valid."); }
+  }catch(err){ toast("File ini bukan cadangan Waypoint yang valid."); }
 });
 
 /* ---------- other sources: Google Timeline + location-only photo scan ---------- */
@@ -690,11 +695,11 @@ async function exportSite(){
   const trips = tripIds.map(id=>S.trips.find(t=>t.id===id)).filter(Boolean).map(t=>{ const i = tripInfo(t); return {id:t.id, name:t.name, notes:t.notes||"", start:i.start, end:i.end, countries:i.cs, cover:(favs.find(p=>p.tripId===t.id)||{}).id}; }).filter(t=>t.start);
   const photos = []; for(const p of favs){ photos.push({id:p.id, w:p.w, h:p.h, country:p.country, date:p.day, trip:p.tripId, caption:p.caption||"", data: await b64(p.full)}); }
   const data = { format:"jejak-gallery", version:1, exportedAt:new Date().toISOString(), site:{...SITE}, countries, trips, photos };
-  const name = `jejak-website-${dayOf(new Date())}.json`;
+  const name = `waypoint-website-${dayOf(new Date())}.json`;
   const file = new File([JSON.stringify(data)], name, {type:"application/json"});
   let dl = null; try{ dl = window.claude?.use ? await window.claude.use("downloads") : null; }catch(e){}
   if(dl){ try{ await dl.save({filename:name, data:file}); toast("File website tersimpan. Kirim file ini ke Claude."); }catch(e){ if(e?.code!=="declined") toast("File tidak bisa disimpan di sini."); } return; }
-  try{ if(navigator.canShare?.({files:[file]})){ await navigator.share({files:[file], title:"Galeri website Jejak"}); return; } }catch(e){ if(e.name==="AbortError") return; }
+  try{ if(navigator.canShare?.({files:[file]})){ await navigator.share({files:[file], title:"Galeri website Waypoint"}); return; } }catch(e){ if(e.name==="AbortError") return; }
   const a = document.createElement("a"); a.href = URL.createObjectURL(file); a.download = name; document.body.appendChild(a); a.click(); a.remove();
   toast("File website diunduh. Kirim file ini ke Claude.");
 }

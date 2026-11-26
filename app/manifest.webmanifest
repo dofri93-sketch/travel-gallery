@@ -1,12 +1,12 @@
 {
- "name": "Jejak",
- "short_name": "Jejak",
+ "name": "Waypoint",
+ "short_name": "Waypoint",
  "description": "Peta perjalanan dan album foto pribadi",
  "start_url": "./",
  "scope": "./",
  "display": "standalone",
- "background_color": "#F2F4F1",
- "theme_color": "#F2F4F1",
+ "background_color": "#FAFAF9",
+ "theme_color": "#FAFAF9",
  "lang": "id",
  "icons": [
   {
