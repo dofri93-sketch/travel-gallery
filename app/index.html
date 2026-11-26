@@ -154,6 +154,24 @@ textarea.inp{min-height:110px;resize:vertical;line-height:1.5}
 /* Match gallery theme: serif display at regular weight. */
 .wordmark,.stat b,.trip .tn,.mhead,h1,h2,h3{font-weight:400}
 .wordmark{font-size:28px;letter-spacing:-.01em}
+/* Album multi-select */
+.albumbar{display:flex;gap:6px;align-items:flex-start}
+.albumbar .chips{flex:1;min-width:0}
+.albumbar .selbtn{flex:none}
+.autofill{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:-4px 0 12px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface);font-size:13px;color:var(--muted)}
+.grid button .ck{display:none;position:absolute;left:6px;top:6px;width:22px;height:22px;border-radius:50%;border:1.5px solid #fff;background:rgba(0,0,0,.28);color:#fff;font-size:13px;line-height:1;place-items:center;z-index:1}
+.grid.selecting button .ck{display:grid}
+.grid button.picked{box-shadow:inset 0 0 0 3px var(--accent)}
+.grid button.picked::before{content:"";position:absolute;inset:0;background:rgba(250,250,249,.32);border-radius:inherit}
+.grid button.picked .ck{background:var(--accent);border-color:var(--accent)}
+#albumView.selecting{padding-bottom:170px}
+.selbar{position:absolute;left:0;right:0;bottom:0;z-index:6;background:var(--surface);border-top:1px solid var(--line);box-shadow:0 -8px 24px rgba(0,0,0,.06);padding:10px max(12px,env(safe-area-inset-right,0px)) 12px max(12px,env(safe-area-inset-left,0px));display:flex;flex-direction:column;gap:8px}
+.selbar .r1{display:flex;align-items:center;gap:8px}
+.selbar .cnt{flex:1;font-weight:600;font-variant-numeric:tabular-nums}
+.selbar .acts{display:flex;gap:6px;flex-wrap:wrap}
+.selbar .acts::-webkit-scrollbar{display:none}
+.selbar .acts .btn{flex:none}
+.selbar .confirm{font-size:13px}
 .stat b{font-size:26px;line-height:1}
 .stat span{font-family:"DM Mono",ui-monospace,Menlo,monospace;font-size:10px;letter-spacing:.12em}
 </style>
@@ -255,7 +273,7 @@ function clearAll(){ if(memMode){ Object.values(mem).forEach(m=>m.clear()); retu
   return Promise.all(["photos","trips","visits","meta","trace"].map(s=>tx(s,"readwrite",st=>st.clear()))); }
 
 /* ---------- state ---------- */
-const S = { photos:[], trips:[], visits:[], trace:[], tab:"map", albumFilter:"all", demo:false, sel:null };
+const S = { photos:[], trips:[], visits:[], trace:[], tab:"map", albumFilter:"all", demo:false, sel:null, selMode:false, picked:new Set() };
 const urlCache = new Map();
 const thumbURL = p => { if(p.demoColor) return ""; let u = urlCache.get(p.id+"t"); if(!u){ u = URL.createObjectURL(p.thumb); urlCache.set(p.id+"t", u); } return u; };
 const fullURL = p => { let u = urlCache.get(p.id+"f"); if(!u){ u = URL.createObjectURL(p.full || p.thumb); urlCache.set(p.id+"f", u); } return u; };
@@ -467,7 +485,7 @@ function closeAllSheets(){ while(sheetStack.length) sheetStack.pop().remove(); }
 let toastT; function toast(msg){ $(".toast")?.remove(); const t = document.createElement("div"); t.className="toast"; t.textContent = msg; document.body.appendChild(t); clearTimeout(toastT); toastT = setTimeout(()=>t.remove(), 2800); }
 
 /* ---------- country sheet ---------- */
-function photoGrid(list){ return `<div class="grid">${list.map(p=>`<button data-photo="${p.id}" style="background-image:url('${thumbURL(p)}')" aria-label="Foto ${esc(fmtDay(p.day))}">${p.gps?"":""}</button>`).join("")}</div>`; }
+function photoGrid(list, pick=null){ return `<div class="grid${pick?" selecting":""}">${list.map(p=>{ const on = pick?.has(p.id); return `<button data-photo="${p.id}" class="${on?"picked":""}" ${pick?`aria-pressed="${on}"`:""} style="background-image:url('${thumbURL(p)}')" aria-label="Foto ${esc(fmtDay(p.day))}"><span class="ck" aria-hidden="true">${on?"✓":""}</span></button>`; }).join("")}</div>`; }
 function openCountry(code){
   const sum = summary(); const e = sum.get(code);
   S.sel = code; renderMapData();
@@ -547,22 +565,107 @@ function openTrip(id, focusName=false){
 }
 
 /* ---------- album ---------- */
+function albumList(){
+  let list = S.photos.slice().reverse();
+  if(S.albumFilter === "noloc") return list.filter(p=>!p.country);
+  if(S.albumFilter === "fav") return list.filter(p=>p.fav);
+  if(S.albumFilter !== "all") return list.filter(p=>p.country===S.albumFilter);
+  return list;
+}
 function renderAlbum(){
   const v = $("#albumView");
   const noloc = S.photos.filter(p=>!p.country);
   const cs = [...new Set(S.photos.map(p=>p.country).filter(Boolean))];
-  let list = S.photos.slice().reverse();
-  if(S.albumFilter === "noloc") list = noloc.slice().reverse();
-  else if(S.albumFilter === "fav") list = list.filter(p=>p.fav);
-  else if(S.albumFilter !== "all") list = list.filter(p=>p.country===S.albumFilter);
+  const list = albumList();
+  if(S.selMode){ const ok = new Set(list.map(p=>p.id)); [...S.picked].forEach(id=>{ if(!ok.has(id)) S.picked.delete(id); }); }
+  const pick = S.selMode ? S.picked : null;
+  v.classList.toggle("selecting", !!S.selMode);
   const months = new Map(); list.forEach(p=>{ const k = p.day.slice(0,7); if(!months.has(k)) months.set(k,[]); months.get(k).push(p); });
   v.innerHTML = `<h1 class="vt">Album</h1><p class="sub">${S.photos.length ? `${S.photos.length} foto dari ${cs.length} negara.` : "Semua foto perjalanan Boss akan muncul di sini, diurutkan per bulan."}</p>
-    ${S.photos.length ? `<div class="chips"><button class="chip" data-filter="all" aria-pressed="${S.albumFilter==="all"}">Semua</button>
+    ${S.photos.length ? `<div class="albumbar"><div class="chips"><button class="chip" data-filter="all" aria-pressed="${S.albumFilter==="all"}">Semua</button>
       ${S.photos.some(p=>p.fav) ? `<button class="chip" data-filter="fav" aria-pressed="${S.albumFilter==="fav"}">★ Galeri website · ${S.photos.filter(p=>p.fav).length}</button>` : ""}
       ${noloc.length ? `<button class="chip warn" data-filter="noloc" aria-pressed="${S.albumFilter==="noloc"}">Perlu lokasi · ${noloc.length}</button>` : ""}
       ${cs.map(c=>`<button class="chip" data-filter="${c}" aria-pressed="${S.albumFilter===c}">${flag(c)} ${esc(cname(c))}</button>`).join("")}</div>
-      ${[...months.entries()].map(([k,ps])=>{ const [y,m]=k.split("-").map(Number); return `<div class="mhead">${MONTHS_L[m-1]} ${y} <small>${ps.length} foto</small></div>${photoGrid(ps)}`; }).join("")}`
+      <button class="chip selbtn" data-act="${S.selMode?"selcancel":"selmode"}" aria-pressed="${!!S.selMode}">${S.selMode?"Selesai":"Pilih"}</button></div>
+      ${S.albumFilter==="noloc" && !S.selMode && S.photos.some(p=>p.country) ? `<div class="autofill"><span>Tebak negara dari foto lain yang diambil di waktu berdekatan.</span><button class="btn small primary" data-act="autofill">Isi otomatis dari foto lain</button></div>` : ""}
+      ${[...months.entries()].map(([k,ps])=>{ const [y,m]=k.split("-").map(Number); return `<div class="mhead">${MONTHS_L[m-1]} ${y} <small>${ps.length} foto</small></div>${photoGrid(ps, pick)}`; }).join("")}`
     : `<div class="panel"><h3>Album masih kosong</h3><p>Pilih beberapa foto dari galeri iPhone. Foto disimpan sebagai salinan di aplikasi ini, jadi galeri asli Boss tidak berubah.</p><div class="row"><button class="btn primary" data-act="add">Tambah foto</button></div></div>`}`;
+  renderSelBar();
+}
+
+/* ---------- album multi-select ---------- */
+function pickedPhotos(){ return S.photos.filter(p=>S.picked.has(p.id)); }
+function renderSelBar(confirmDel=false){
+  let bar = $("#selBar");
+  const show = S.selMode && S.tab === "album";
+  $("#fab").hidden = S.tab === "more" || show;
+  if(!show){ bar?.remove(); return; }
+  if(!bar){ bar = document.createElement("div"); bar.id = "selBar"; bar.className = "selbar"; $("main").appendChild(bar); }
+  const n = S.picked.size, list = albumList(), allOn = list.length && list.every(p=>S.picked.has(p.id));
+  const dis = n ? "" : "disabled";
+  bar.innerHTML = confirmDel
+    ? `<div class="confirm">Hapus ${n} foto dari Waypoint? Foto asli di galeri tidak ikut terhapus.<button class="btn danger small" data-act="seldelyes">Hapus ${n} foto</button><button class="btn small" data-act="seldelno">Batal</button></div>`
+    : `<div class="r1"><span class="cnt">${n ? `${n} dipilih` : "Ketuk foto untuk memilih"}</span><button class="btn small ghost" data-act="selall">${allOn ? "Batal pilih semua" : "Pilih semua"}</button><button class="btn small ghost" data-act="selcancel">Batal</button></div>
+       <div class="acts"><button class="btn small primary" data-act="selcountry" ${dis}>Atur negara</button><button class="btn small" data-act="seltrip" ${dis}>Masukkan ke trip</button><button class="btn small" data-act="selfav" ${dis}>☆ Galeri</button><button class="btn small danger" data-act="seldel" ${dis}>Hapus</button></div>`;
+}
+function togglePick(btn){
+  const id = btn.dataset.photo; const on = !S.picked.has(id);
+  if(on) S.picked.add(id); else S.picked.delete(id);
+  btn.classList.toggle("picked", on); btn.setAttribute("aria-pressed", on); const ck = btn.querySelector(".ck"); if(ck) ck.textContent = on ? "✓" : "";
+  renderSelBar();
+}
+function exitSel(){ S.selMode = false; S.picked.clear(); }
+async function finishSel(msg){ exitSel(); closeAllSheets(); await refresh(); toast(msg); }
+function delMany(store, keys){ if(memMode){ keys.forEach(k=>mem[store].delete(k)); return Promise.resolve(); }
+  return tx(store,"readwrite",s=>{ keys.forEach(k=>s.delete(k)); }); }
+async function savePhotos(ps){ try{ await putMany("photos", ps); return true; }catch(err){ toast("Gagal menyimpan. Penyimpanan HP mungkin penuh."); return false; } }
+function selCountrySheet(){
+  const ps = pickedPhotos(); if(!ps.length) return;
+  const sh = sheet(`Atur negara untuk ${ps.length} foto`, `<label class="f">Negara<select class="inp" id="scSel">${countryOptions("", "Pilih negara…")}</select></label>
+    <div class="row"><button class="btn primary" id="scSave" style="flex:1">Simpan</button><button class="btn ghost" data-close>Batal</button></div>`);
+  $("#scSave",sh).onclick = async () => { const c = $("#scSel",sh).value; if(!c){ toast("Pilih negaranya dulu."); return; }
+    ps.forEach(p=>p.country = c); if(await savePhotos(ps)) finishSel(`${ps.length} foto diatur ke ${cname(c)}`); };
+}
+function selTripSheet(){
+  const ps = pickedPhotos(); if(!ps.length) return;
+  const sh = sheet(`Masukkan ${ps.length} foto ke trip`, `<label class="f">Trip<select class="inp" id="stSel"><option value="">Tanpa trip</option>${tripOptions(null)}</select></label>
+    <div class="row"><button class="btn primary" id="stSave" style="flex:1">Simpan</button><button class="btn ghost" data-close>Batal</button></div>`);
+  $("#stSave",sh).onclick = async () => { const t = $("#stSel",sh).value || null;
+    ps.forEach(p=>p.tripId = t); if(await savePhotos(ps)){ const tn = S.trips.find(x=>x.id===t)?.name; finishSel(t ? `${ps.length} foto dimasukkan ke ${tn||"trip"}` : `${ps.length} foto dikeluarkan dari trip`); } };
+}
+async function selFav(){
+  const ps = pickedPhotos(); if(!ps.length) return;
+  const on = !ps.every(p=>p.fav); ps.forEach(p=>p.fav = on);
+  if(await savePhotos(ps)) finishSel(on ? `${ps.length} foto ditambahkan ke galeri website` : `${ps.length} foto dikeluarkan dari galeri website`);
+}
+async function selDelete(){
+  const ids = [...S.picked]; if(!ids.length) return;
+  try{ await delMany("photos", ids); }catch(err){ toast("Foto tidak bisa dihapus. Coba lagi."); return; }
+  finishSel(`${ids.length} foto dihapus`);
+}
+const tms = p => new Date(p.takenAt).getTime();
+function autoFillPlan(){
+  const located = S.photos.filter(p=>p.country && p.takenAt).map(p=>[tms(p), p.country]).filter(x=>isFinite(x[0])).sort((a,b)=>a[0]-b[0]);
+  const LIMIT = 12*3600*1000, plan = [];
+  let rest = 0;
+  for(const p of S.photos.filter(p=>!p.country)){
+    const t = tms(p); if(!isFinite(t) || !located.length){ rest++; continue; }
+    let lo = 0, hi = located.length; while(lo < hi){ const m = (lo+hi)>>1; if(located[m][0] < t) lo = m+1; else hi = m; }
+    let best = null; for(const i of [lo-1, lo]){ const c = located[i]; if(c && (!best || Math.abs(c[0]-t) < Math.abs(best[0]-t))) best = c; }
+    if(best && Math.abs(best[0]-t) <= LIMIT) plan.push([p, best[1]]); else rest++;
+  }
+  return {plan, rest};
+}
+function autoFillSheet(){
+  const {plan, rest} = autoFillPlan();
+  if(!plan.length){ toast("Tidak ada foto berlokasi dalam 12 jam dari foto-foto ini."); return; }
+  const by = new Map(); plan.forEach(([,c])=>by.set(c,(by.get(c)||0)+1));
+  const parts = [...by.entries()].sort((a,b)=>b[1]-a[1]).map(([c,n])=>`${n} ${flag(c)} ${esc(cname(c))}`).join(", ");
+  const sh = sheet("Isi negara otomatis", `<p class="note" style="margin:0;font-size:14px;line-height:1.5"><b>${plan.length} foto bisa diisi otomatis:</b> ${parts}${rest ? ` · ${rest} tetap perlu dipilih` : ""}</p>
+    <p class="note" style="margin:0">Negara diambil dari foto berlokasi yang waktunya paling dekat (maksimal 12 jam). Boss tetap bisa mengubahnya satu per satu nanti.</p>
+    <div class="row"><button class="btn primary" id="afSave" style="flex:1">Simpan</button><button class="btn ghost" data-close>Batal</button></div>`);
+  $("#afSave",sh).onclick = async () => { const ps = plan.map(([p,c])=>{ p.country = c; return p; });
+    if(await savePhotos(ps)){ closeAllSheets(); await refresh(); toast(`${ps.length} foto diisi otomatis` + (rest ? ` · ${rest} masih perlu lokasi` : "")); } };
 }
 
 /* ---------- photo viewer ---------- */
@@ -772,7 +875,7 @@ $("#scanPick").addEventListener("change", async e => {
 /* ---------- tabs & glue ---------- */
 function setTab(t){ S.tab = t; document.querySelectorAll("nav.tabs button").forEach(b=>b.setAttribute("aria-selected", b.dataset.tab===t));
   ["map","trips","album","more"].forEach(k=>$(`#${k}View`).hidden = k!==t);
-  $("#fab").hidden = t === "more";
+  renderSelBar();
   if(t==="map" && !W) layoutMap();
 }
 document.querySelector("nav.tabs").addEventListener("click", e => { const b = e.target.closest("button[data-tab]"); if(b) setTab(b.dataset.tab); });
@@ -783,12 +886,24 @@ document.addEventListener("click", async e => {
     if(act==="add"){ pickPhotos(null); }
     if(act==="demo"){ S.demo = true; didAutoZoom = false; await refresh(); }
     if(act==="undemo"){ S.demo = false; didAutoZoom = false; svg.call(zoom.transform, d3.zoomIdentity); await refresh(); }
+    if(act==="selmode"){ S.selMode = true; S.picked.clear(); renderAlbum(); }
+    if(act==="selcancel"){ exitSel(); renderAlbum(); }
+    if(act==="selall"){ const list = albumList(); const allOn = list.length && list.every(p=>S.picked.has(p.id)); if(allOn) S.picked.clear(); else list.forEach(p=>S.picked.add(p.id)); renderAlbum(); }
+    if(act==="selcountry") selCountrySheet();
+    if(act==="seltrip") selTripSheet();
+    if(act==="selfav") selFav();
+    if(act==="seldel" && S.picked.size) renderSelBar(true);
+    if(act==="seldelno") renderSelBar();
+    if(act==="seldelyes") selDelete();
+    if(act==="autofill") autoFillSheet();
     return; }
-  const ph = e.target.closest("[data-photo]"); if(ph){ const inTrip = ph.closest(".daygroup"); let list = null;
+  const ph = e.target.closest("[data-photo]");
+  if(ph && S.selMode && ph.closest("#albumView")){ togglePick(ph); return; }
+  if(ph){ const inTrip = ph.closest(".daygroup"); let list = null;
     const ids = [...(ph.closest(".sh-body, .view")||document).querySelectorAll("[data-photo]")].map(x=>x.dataset.photo);
     list = ids.map(id=>S.photos.find(p=>p.id===id)).filter(Boolean); openViewer(ph.dataset.photo, list); return; }
   const tr = e.target.closest(".view [data-trip]"); if(tr){ openTrip(tr.dataset.trip); return; }
-  const fl = e.target.closest("[data-filter]"); if(fl){ S.albumFilter = fl.dataset.filter; renderAlbum(); }
+  const fl = e.target.closest("[data-filter]"); if(fl){ S.albumFilter = fl.dataset.filter; S.picked.clear(); renderAlbum(); }
 });
 async function refresh(keepSheets=false){
   if(!S.demo) await load();
