@@ -975,6 +975,8 @@ async function refresh(keepSheets=false){
 }
 let rT; window.addEventListener("resize", ()=>{ clearTimeout(rT); rT = setTimeout(()=>{ if(S.tab==="map"){ layoutMap(); } else W = 0; }, 150); });
 
+/* bridge for timeline.js */
+window.WP = { get S(){ return S; }, processFile, putMany, refresh, countryAt, cname, flag, thumbURL, toast, setTab };
 (async () => {
   await openDB();
   try{ await load(); }catch(e){ memMode = true; }
@@ -985,6 +987,7 @@ let rT; window.addEventListener("resize", ()=>{ clearTimeout(rT); rT = setTimeou
 })();
 })();
 </script>
+<script src="timeline.js"></script>
 
 </body>
 </html>
