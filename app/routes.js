@@ -55,7 +55,7 @@ css.textContent = `
 .rt-map .country{pointer-events:none}
 .rt-map .country.on{fill:var(--v1)}
 .rt-foot{display:flex;align-items:center;gap:8px;padding:10px 12px;border-top:1px solid var(--line);flex-wrap:wrap}
-.rt-foot .sum{flex:1;min-width:0;font-family:var(--f-display);font-size:20px}
+.rt-foot .sum{flex:1;min-width:0;font-family:var(--f-display);font-size:18px;line-height:1.15}
 .rt-modes{display:flex;gap:6px;flex-wrap:wrap}
 .rt-mchip{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:var(--muted);background:var(--chip);border-radius:999px;padding:4px 9px 4px 6px;font-variant-numeric:tabular-nums}
 .rt-legs{display:flex;flex-direction:column}
@@ -96,6 +96,8 @@ css.textContent = `
 .rt-veh circle{fill:var(--surface);stroke-width:1.4px;vector-effect:non-scaling-stroke;filter:drop-shadow(0 1px 2px rgba(0,0,0,.2))}
 .mapbtns .iconbtn[aria-pressed="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .rt-stat{display:flex;flex-direction:column;gap:8px}
+.rt-dates{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.rt-dates .inp{font-size:15px;padding:9px 10px}
 .rt-vid{position:fixed;inset:0;z-index:60;background:rgba(10,20,20,.6);display:grid;place-items:center;padding:16px}
 .rt-vbox{background:var(--bg);border-radius:16px;padding:16px;width:min(360px,100%);display:flex;flex-direction:column;gap:12px;box-shadow:var(--shadow)}
 .rt-vprev{display:flex;justify-content:center}
@@ -227,14 +229,26 @@ async function searchPlaces(q){
 
 /* ---------- auto: build legs from the trip's photos and recorded timeline ---------- */
 function photoTime(p){ const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(p.takenAt || ""); return m ? new Date(+m[1], m[2]-1, +m[3], +m[4], +m[5]).getTime() : null; }
+// the trip's dates: from its photos, widened by dates Boss set on the trip itself
+function tripRange(t){
+  const days = WP.S.photos.filter(p => p.tripId === t.id).map(p=>p.day).filter(Boolean).sort();
+  let d0 = days[0] || null, d1 = days.at(-1) || null;
+  if(t.start && (!d0 || t.start < d0)) d0 = t.start;
+  if(t.end && (!d1 || t.end > d1)) d1 = t.end;
+  if(d0 && !d1) d1 = d0; if(d1 && !d0) d0 = d1;
+  return [d0, d1];
+}
+function timelineStopsIn(d0, d1){
+  if(!d0 || !window.WPTimeline?.stops) return [];
+  try{ return window.WPTimeline.stops().filter(s => { const dk = dayKey(s.start); return dk >= d0 && dk <= d1; }); }catch(e){ return []; }
+}
 function tripStops(t){
   const ps = WP.S.photos.filter(p => p.tripId === t.id);
-  const days = ps.map(p=>p.day).filter(Boolean).sort();
+  const [r0, r1] = tripRange(t);
   const pts = [];
   for(const p of ps){ if(p.lat == null) continue; pts.push({ t: photoTime(p) ?? Date.parse(p.day), lat:p.lat, lon:p.lon }); }
   // add timeline stops recorded during the trip's days
-  if(days.length && window.WPTimeline?.stops){ const d0 = days[0], d1 = days.at(-1);
-    try{ for(const s of window.WPTimeline.stops()){ const dk = dayKey(s.start); if(dk >= d0 && dk <= d1) pts.push({ t: s.start, lat: s.lat, lon: s.lon }); } }catch(e){} }
+  for(const s of timelineStopsIn(r0, r1)) pts.push({ t: s.start, lat: s.lat, lon: s.lon });
   pts.sort((a,b)=>a.t-b.t);
   // a new place starts when we are more than 25 km from the current one
   const out = []; let cur = null;
@@ -333,9 +347,8 @@ function videoScene(t){
     return { l, m: MODES[l.mode] || MODES.car, parts, main, cum: cumLen(main), view, dur: Math.max(1.5, Math.min(3.2, len / 420)) }; });
   let tt = INTRO; items.forEach(it => { tt += FLY; it.t0 = tt; tt += it.dur + AFTER; });
   const outro = tt, total = tt + FLY + HOLD;
-  const days = WP.S.photos.filter(p=>p.tripId===t.id).map(p=>p.day).sort();
-  const dates = legs.map(l=>l.date).filter(Boolean).sort();
-  const d0 = days[0] || dates[0], d1 = days.at(-1) || dates.at(-1);
+  const dates = legs.map(l=>l.date).filter(Boolean).sort(); const [q0, q1] = tripRange(t);
+  const d0 = q0 || dates[0], d1 = q1 || dates.at(-1);
   const dateTxt = d0 ? (d0 === d1 ? fmtDate(d0) : `${fmtDate(d0)} – ${fmtDate(d1)}`) : "";
   const kmAll = legs.reduce((s,l)=>s+legKm(l),0);
   const places = placesOf(legs);
@@ -469,17 +482,24 @@ function mountTrip(t, sh){
   const host = $("#tRoute", sh); if(!host) return;
   const legs = legsOf(t); const total = legs.reduce((s,l)=>s+legKm(l),0);
   const nPlaces = placesOf(legs).length;
-  const hasLoc = WP.S.photos.some(p => p.tripId === t.id && p.lat != null);
+  const photoLoc = WP.S.photos.filter(p => p.tripId === t.id && p.lat != null).length;
+  const [r0, r1] = tripRange(t); const tlStops = timelineStopsIn(r0, r1).length;
+  const hasLoc = photoLoc + tlStops >= 2;
+  const srcTxt = [photoLoc ? `${photoLoc} foto berlokasi` : "", tlStops ? `${tlStops} titik Timeline` : ""].filter(Boolean).join(" dan ");
   host.innerHTML = `<div class="rt-card">
     <div class="rt-maphead"><span class="t">Rute perjalanan</span>${legs.length ? `<span class="rt-pill">${fmtKm(total)}</span>` : ""}</div>
     ${legs.length ? `<svg class="rt-map" aria-label="Peta rute trip"></svg>
       <div class="rt-foot"><span class="sum">${nPlaces} tempat · ${legs.length} perjalanan</span><button class="btn small ghost" data-rt="play">▶ Putar</button><button class="btn small ghost" data-rt="video">Simpan video</button></div>
       <div class="rt-foot" style="border-top:0;padding-top:0"><div class="rt-modes">${modeTotals(legs).map(([m,d])=>`<span class="rt-mchip">${icon(m, 14, MODES[m].color)}${MODES[m].label} ${fmtKm(d)}</span>`).join("")}</div></div>`
-    : `<div class="rt-empty">Gambar rute trip ini di peta: pesawat lewat udara, kapal lewat laut, mobil atau motor lewat darat. ${hasLoc ? "Waypoint bisa menyusunnya otomatis dari lokasi foto dan Timeline." : "Tambahkan perjalanan pertama, misalnya Jakarta ke Istanbul naik pesawat."}</div>`}
+    : `<div class="rt-empty">Gambar rute trip ini di peta: pesawat lewat udara, kapal lewat laut, mobil atau motor lewat darat. ${hasLoc ? `Waypoint bisa menyusunnya otomatis dari ${srcTxt}.` : r0 ? "Belum ada lokasi foto atau rekaman Timeline di tanggal ini. Nyalakan perekaman di tab Timeline saat bepergian, atau tambahkan perjalanan sendiri." : "Isi tanggal trip di bawah agar rute bisa disusun otomatis dari rekaman Timeline, atau tambahkan perjalanan sendiri."}</div>`}
   </div>
   ${legs.length ? `<div class="rt-legs">${legs.map(legRow).join("")}</div>` : ""}
-  <div class="row"><button class="btn small primary" data-rt="add">+ Tambah perjalanan</button>${hasLoc ? `<button class="btn small ghost" data-rt="auto">${legs.length ? "Susun ulang otomatis" : "Susun otomatis dari foto"}</button>` : ""}</div>
+  <div class="rt-dates"><label class="f">Tanggal mulai<input class="inp" type="date" id="rtD0" value="${esc(r0||"")}"></label><label class="f">Tanggal selesai<input class="inp" type="date" id="rtD1" value="${esc(r1||"")}"></label></div>
+  <div class="row"><button class="btn small primary" data-rt="add">+ Tambah perjalanan</button>${hasLoc ? `<button class="btn small ghost" data-rt="auto">${legs.length ? "Susun ulang otomatis" : "Susun otomatis"}</button>` : ""}</div>
   <div id="rtConfirm"></div>`;
+  const setDates = async () => { let a = $("#rtD0", host).value || null, b = $("#rtD1", host).value || null;
+    if(a && b && b < a) [a, b] = [b, a]; t.start = a; t.end = b; await saveTrip(t); mountTrip(t, sh); };
+  $("#rtD0", host).addEventListener("change", setDates); $("#rtD1", host).addEventListener("change", setDates);
   let rm = null;
   if(legs.length){ requestAnimationFrame(() => { rm = routeMap($(".rt-map", host), legs, { animate: true }); }); }
   host.onclick = async ev => {
