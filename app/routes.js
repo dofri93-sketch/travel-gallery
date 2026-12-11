@@ -96,6 +96,14 @@ css.textContent = `
 .rt-veh circle{fill:var(--surface);stroke-width:1.4px;vector-effect:non-scaling-stroke;filter:drop-shadow(0 1px 2px rgba(0,0,0,.2))}
 .mapbtns .iconbtn[aria-pressed="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .rt-stat{display:flex;flex-direction:column;gap:8px}
+.rt-vid{position:fixed;inset:0;z-index:60;background:rgba(10,20,20,.6);display:grid;place-items:center;padding:16px}
+.rt-vbox{background:var(--bg);border-radius:16px;padding:16px;width:min(360px,100%);display:flex;flex-direction:column;gap:12px;box-shadow:var(--shadow)}
+.rt-vprev{display:flex;justify-content:center}
+.rt-vprev canvas,.rt-vprev video{width:auto;height:min(52vh,440px);aspect-ratio:9/16;border-radius:10px;border:1px solid var(--line);background:#FAFAF9}
+.rt-vtxt{display:flex;flex-direction:column;gap:2px}
+.rt-vtxt b{font-family:var(--f-display);font-weight:400;font-size:22px}
+.rt-vtxt span{font-size:13px;color:var(--muted)}
+.rt-vbox .row .btn{text-decoration:none}
 .rt-stat .r{display:grid;grid-template-columns:20px 84px 1fr auto;align-items:center;gap:10px;font-size:14px}
 .rt-stat .r .n{font-variant-numeric:tabular-nums;color:var(--muted);text-align:right;min-width:72px}
 .rt-stat .bar{height:6px;border-radius:99px;background:var(--chip);overflow:hidden}
@@ -128,13 +136,13 @@ function geoPoints(leg){
   const out = []; for(let i=0;i<=n;i++) out.push(ip(i/n)); return out;
 }
 // project, then shape: plane legs lift into an arc, ship legs get a gentle swell. Splits at the map's seam.
-function screenPoints(leg, proj){
+function screenPoints(leg, proj, noWave=false){
   const m = MODES[leg.mode] || MODES.car;
   const pts = geoPoints(leg).map(p => proj(p)).filter(p => p && isFinite(p[0]));
   if(pts.length < 2) return [pts];
   const parts = [[pts[0]]];
   for(let i=1;i<pts.length;i++){ const prev = pts[i-1], p = pts[i]; if(Math.abs(p[0]-prev[0]) > 200 && Math.abs(p[0]-prev[0]) > Math.abs(p[1]-prev[1])*4) parts.push([]); parts.at(-1).push(p); }
-  if(parts.length === 1 && (m.arc || m.wave)){
+  if(parts.length === 1 && (m.arc || (m.wave && !noWave))){
     const P0 = pts[0], P1 = pts.at(-1), dx = P1[0]-P0[0], dy = P1[1]-P0[1], L = Math.hypot(dx, dy) || 1;
     const nx = dy/L, ny = -dx/L; // bulge to the left of the direction of travel, so a return flight takes its own arc
     const n = pts.length - 1;
@@ -290,6 +298,163 @@ function routeMap(svgEl, legs, opts={}){
   return { play, stop(){ stop = true; } };
 }
 
+
+/* ---------- route video (vertical 9:16, recorded in the browser) ---------- */
+const VW = 1080, VH = 1920;
+function pickMime(){
+  if(!window.MediaRecorder) return null;
+  for(const m of ["video/mp4;codecs=avc1.42E01E","video/mp4;codecs=avc1","video/mp4","video/webm;codecs=vp9","video/webm;codecs=vp8","video/webm"]) if(MediaRecorder.isTypeSupported?.(m)) return m;
+  return "";
+}
+function partial(parts, t){ const total = parts.reduce((s,p)=>s+cumLen(p).at(-1),0) * t; let acc = 0; const out = [];
+  for(const p of parts){ const c = cumLen(p), L = c.at(-1); if(acc + L <= total){ out.push(p); acc += L; continue; }
+    const need = total - acc; if(need > 0){ const [x,y,,i] = pointAt(p, c, need/L); out.push([...p.slice(0,i), [x,y]]); } break; }
+  return out; }
+function roundRect(ctx, x, y, w, h, r){ ctx.beginPath(); ctx.moveTo(x+r,y); ctx.arcTo(x+w,y,x+w,y+h,r); ctx.arcTo(x+w,y+h,x,y+h,r); ctx.arcTo(x,y+h,x,y,r); ctx.arcTo(x,y,x+w,y,r); ctx.closePath(); }
+function fitText(ctx, text, maxW){ if(ctx.measureText(text).width <= maxW) return text; let s = text; while(s.length > 1 && ctx.measureText(s+"…").width > maxW) s = s.slice(0,-1); return s+"…"; }
+const SERIF = '"Instrument Serif", Georgia, serif', SANS = '"DM Sans", system-ui, sans-serif', MONO = '"DM Mono", ui-monospace, Menlo, monospace';
+function videoScene(t){
+  const legs = legsOf(t);
+  const MX = 60, MY = 470, MW = VW - 120, MH = 1060, CX = MX + MW/2, CY0 = MY + MH/2;
+  // one base projection fitted to the whole trip; the "camera" then flies (zoom + pan) over it, leg by leg
+  const proj = d3.geoNaturalEarth1();
+  const feat = { type:"MultiPoint", coordinates: legs.flatMap(l => geoPoints(l)) };
+  proj.fitExtent([[MX+90, MY+110],[MX+MW-90, MY+MH-80]], feat);
+  if((d3.max(legs, l => km(l.from, l.to)) || 0) < 30) proj.fitExtent([[MX+90,MY+110],[MX+MW-90,MY+MH-80]], { type:"Feature", geometry: d3.geoCircle().center(d3.geoCentroid(feat)).radius(0.35)() });
+  const visited = new Set(legs.flatMap(l => [WP.countryAt(l.from.lon,l.from.lat), WP.countryAt(l.to.lon,l.to.lat)]).filter(Boolean));
+  const V0 = [CX, CY0, MW];
+  const FLY = 0.9, INTRO = 1.0, AFTER = 0.3, HOLD = 2.4;
+  const items = legs.map(l => { const parts = screenPoints(l, proj, true); const main = parts.reduce((a,b)=>b.length>a.length?b:a, parts[0]||[]);
+    const pts = parts.flat(); const xs = pts.map(p=>p[0]), ys = pts.map(p=>p[1]);
+    const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+    let w = Math.max((x1-x0) * 1.5, (y1-y0) * 1.6 * MW / MH, MW / 45); w = Math.min(w, MW);
+    const view = [(x0+x1)/2, (y0+y1)/2, w];
+    const len = parts.reduce((s,p)=>s+cumLen(p).at(-1),0) * (MW / w); // length on screen while the camera follows it
+    return { l, m: MODES[l.mode] || MODES.car, parts, main, cum: cumLen(main), view, dur: Math.max(1.5, Math.min(3.2, len / 420)) }; });
+  let tt = INTRO; items.forEach(it => { tt += FLY; it.t0 = tt; tt += it.dur + AFTER; });
+  const outro = tt, total = tt + FLY + HOLD;
+  const days = WP.S.photos.filter(p=>p.tripId===t.id).map(p=>p.day).sort();
+  const dates = legs.map(l=>l.date).filter(Boolean).sort();
+  const d0 = days[0] || dates[0], d1 = days.at(-1) || dates.at(-1);
+  const dateTxt = d0 ? (d0 === d1 ? fmtDate(d0) : `${fmtDate(d0)} – ${fmtDate(d1)}`) : "";
+  const kmAll = legs.reduce((s,l)=>s+legKm(l),0);
+  const places = placesOf(legs);
+  const pathGen = d3.geoPath(proj);
+  const ease = u => u < .5 ? 2*u*u : 1 - Math.pow(-2*u+2, 2)/2;
+  const icons = {}; for(const k in P) icons[k] = new Path2D(P[k]);
+  const countries = WP.features.map(f => ({ id: f.id, p: new Path2D(pathGen(f) || "") }));
+  function camera(time){
+    let prev = V0;
+    for(const it of items){ if(time < it.t0 - FLY) return prev; if(time < it.t0) return d3.interpolateZoom(prev, it.view)(ease((time - it.t0 + FLY) / FLY)); if(time < it.t0 + it.dur + AFTER) return it.view; prev = it.view; }
+    if(time < outro + FLY) return d3.interpolateZoom(prev, V0)(ease((time - outro) / FLY));
+    return V0;
+  }
+  function draw(ctx, time){
+    ctx.fillStyle = "#FAFAF9"; ctx.fillRect(0,0,VW,VH);
+    // header
+    ctx.fillStyle = "#6E6E6C"; ctx.font = `500 26px ${MONO}`; ctx.textBaseline = "alphabetic";
+    if(ctx.letterSpacing !== undefined) ctx.letterSpacing = "6px";
+    ctx.fillText("WAYPOINT · RUTE PERJALANAN", MX, 150);
+    if(ctx.letterSpacing !== undefined) ctx.letterSpacing = "0px";
+    ctx.fillStyle = "#141414"; ctx.font = `400 104px ${SERIF}`; ctx.fillText(fitText(ctx, t.name || "Trip", VW-2*MX), MX, 270);
+    ctx.fillStyle = "#6E6E6C"; ctx.font = `400 34px ${SANS}`;
+    ctx.fillText([dateTxt, `${places.length} tempat`].filter(Boolean).join("  ·  "), MX, 335);
+    // km pill counts up as the route is travelled
+    const cur = items.find(it => time >= it.t0 - FLY && time < it.t0 + it.dur + AFTER);
+    let kmNow = items.filter(it => time >= it.t0 + it.dur).reduce((s,it)=>s+legKm(it.l),0);
+    if(cur && time >= cur.t0 && time < cur.t0 + cur.dur) kmNow += legKm(cur.l) * ease((time-cur.t0)/cur.dur);
+    if(time >= outro) kmNow = kmAll;
+    const pill = fmtKm(kmNow); ctx.font = `500 32px ${MONO}`; const pw = ctx.measureText(pill).width + 48;
+    ctx.fillStyle = "#141414"; roundRect(ctx, MX, 375, pw, 60, 30); ctx.fill(); ctx.fillStyle = "#FAFAF9"; ctx.fillText(pill, MX+24, 416);
+    // map card, seen through the camera
+    const [vx, vy, vw] = camera(time); const k = MW / vw;
+    const S = p => [(p[0]-vx)*k + CX, (p[1]-vy)*k + CY0];
+    ctx.save(); roundRect(ctx, MX, MY, MW, MH, 28); ctx.clip();
+    ctx.fillStyle = "#F3F3F1"; ctx.fillRect(MX, MY, MW, MH);
+    ctx.save(); ctx.translate(CX - vx*k, CY0 - vy*k); ctx.scale(k, k);
+    ctx.lineWidth = 1.2 / k; ctx.strokeStyle = "#D2D2CE";
+    for(const c of countries){ ctx.fillStyle = visited.has(c.id) ? "#D6E0E8" : "#E4E4E1"; ctx.fill(c.p); ctx.stroke(c.p); }
+    const LW = 2.4 / k; ctx.lineCap = "round"; ctx.lineJoin = "round";
+    for(const it of items){ if(time < it.t0) continue; const u = Math.min(1, (time - it.t0) / it.dur); const parts = u >= 1 ? it.parts : partial(it.parts, ease(u));
+      const p2 = new Path2D(dOf(parts));
+      if(it.m.ties){ ctx.save(); ctx.strokeStyle = it.m.color; ctx.lineWidth = it.m.w*3.2*LW; ctx.lineCap = "butt"; ctx.setLineDash([1.2*LW, 6*LW]); ctx.stroke(p2); ctx.restore(); }
+      ctx.strokeStyle = it.m.color; ctx.lineWidth = it.m.w * LW; ctx.setLineDash(it.m.dash ? it.m.dash.split(" ").map(x=>+x*LW) : []); ctx.stroke(p2); ctx.setLineDash([]); }
+    ctx.restore();
+    // stops + labels (a place appears once the route reaches it)
+    const shown = new Set(); if(items[0]) shown.add(items[0].l.from.name);
+    items.forEach(it => { if(time >= it.t0) shown.add(it.l.from.name); if(time >= it.t0 + it.dur) shown.add(it.l.to.name); });
+    const boxes = [];
+    for(const p of places){ if(!shown.has(p.name)) continue; const q = proj([p.lon,p.lat]); if(!q) continue; const xy = S(q);
+      ctx.beginPath(); ctx.arc(xy[0], xy[1], 10, 0, Math.PI*2); ctx.fillStyle = "#fff"; ctx.fill(); ctx.lineWidth = 4; ctx.strokeStyle = "#141414"; ctx.stroke();
+      ctx.font = `600 30px ${SANS}`; const label = fitText(ctx, p.name, 360); const w = ctx.measureText(label).width;
+      const right = xy[0] + 20 + w < MX + MW - 20; const x = right ? xy[0] + 20 : xy[0] - 20 - w, y = xy[1] - 14;
+      const box = [x-4, y-30, x+w+4, y+8]; if(boxes.some(b => box[0] < b[2] && box[2] > b[0] && box[1] < b[3] && box[3] > b[1])) continue; boxes.push(box);
+      ctx.lineWidth = 9; ctx.strokeStyle = "#F3F3F1"; ctx.strokeText(label, x, y); ctx.fillStyle = "#141414"; ctx.fillText(label, x, y); }
+    // the vehicle travelling the current leg
+    if(cur && time >= cur.t0 && cur.main.length > 1){ const u = Math.min(1, (time - cur.t0) / cur.dur); const [x0,y0,ang] = pointAt(cur.main, cur.cum, Math.max(0.001, ease(u))); const [x,y] = S([x0,y0]);
+      ctx.save(); ctx.translate(x, y); ctx.shadowColor = "rgba(0,0,0,.18)"; ctx.shadowBlur = 12; ctx.shadowOffsetY = 3;
+      ctx.beginPath(); ctx.arc(0,0,34,0,Math.PI*2); ctx.fillStyle = "#fff"; ctx.fill(); ctx.shadowColor = "transparent"; ctx.lineWidth = 3.5; ctx.strokeStyle = cur.m.color; ctx.stroke();
+      if(cur.m.rotate) ctx.rotate((ang+90)*Math.PI/180); else if(Math.abs(ang) > 90) ctx.scale(-1,1);
+      ctx.scale(1.6,1.6); ctx.translate(-12,-12); ctx.fillStyle = cur.m.color; ctx.fill(icons[cur.l.mode] || icons.car); ctx.restore(); }
+    ctx.restore();
+    ctx.lineWidth = 2; ctx.strokeStyle = "#E8E8E6"; roundRect(ctx, MX, MY, MW, MH, 28); ctx.stroke();
+    // caption under the map: the leg being travelled, then the summary
+    const CY = MY + MH + 90;
+    if(cur && time < outro){
+      ctx.save(); ctx.translate(MX, CY - 52); ctx.beginPath(); ctx.arc(36,36,36,0,Math.PI*2); ctx.fillStyle = "#F0F0EE"; ctx.fill(); ctx.translate(16,16); ctx.scale(1.66,1.66); ctx.fillStyle = cur.m.color; ctx.fill(icons[cur.l.mode] || icons.car); ctx.restore();
+      ctx.fillStyle = "#141414"; ctx.font = `400 60px ${SERIF}`; ctx.fillText(fitText(ctx, `${cur.l.from.name} → ${cur.l.to.name}`, VW - 2*MX - 100), MX + 100, CY);
+      ctx.fillStyle = "#6E6E6C"; ctx.font = `400 32px ${SANS}`; ctx.fillText(fitText(ctx, [cur.m.label, fmtKm(legKm(cur.l)), cur.l.date ? fmtDate(cur.l.date) : "", cur.l.note || ""].filter(Boolean).join("  ·  "), VW - 2*MX - 100), MX + 100, CY + 52);
+    } else if(time >= outro){
+      ctx.fillStyle = "#141414"; ctx.font = `400 60px ${SERIF}`; ctx.fillText(`${fmtKm(kmAll)} perjalanan`, MX, CY);
+      let x = MX, y = CY + 50; ctx.font = `400 30px ${SANS}`;
+      for(const [m,d] of modeTotals(legs)){ const txt = `${MODES[m].label} ${fmtKm(d)}`; const w = ctx.measureText(txt).width + 84; if(x + w > VW - MX){ x = MX; y += 74; }
+        ctx.fillStyle = "#F0F0EE"; roundRect(ctx, x, y, w, 60, 30); ctx.fill();
+        ctx.save(); ctx.translate(x+18, y+12); ctx.scale(1.5,1.5); ctx.fillStyle = MODES[m].color; ctx.fill(icons[m]); ctx.restore();
+        ctx.fillStyle = "#6E6E6C"; ctx.fillText(txt, x + 64, y + 41); x += w + 14; }
+    }
+    ctx.fillStyle = "#A0A09E"; ctx.font = `400 26px ${SANS}`; ctx.textAlign = "center"; ctx.fillText("Dibuat dengan Waypoint", VW/2, VH - 60); ctx.textAlign = "start";
+  }
+  return { draw, total };
+}
+async function makeVideo(t){
+  const legs = legsOf(t); if(!legs.length) return;
+  const mime = pickMime();
+  const canvas = document.createElement("canvas"); canvas.width = VW; canvas.height = VH;
+  if(mime === null || !canvas.captureStream){ WP.toast("Browser ini belum bisa merekam video. Coba buka di Safari atau Chrome terbaru."); return; }
+  try{ await Promise.all([document.fonts.load(`400 104px "Instrument Serif"`), document.fonts.load(`600 30px "DM Sans"`), document.fonts.load(`500 26px "DM Mono"`)]); }catch(e){}
+  const scene = videoScene(t); const ctx = canvas.getContext("2d");
+  const ov = document.createElement("div"); ov.className = "rt-vid";
+  ov.innerHTML = `<div class="rt-vbox"><div class="rt-vprev"></div><div class="rt-vtxt"><b>Merekam video…</b><span id="rtVProg">Biarkan layar tetap terbuka</span></div><div class="meter"><i id="rtVBar" style="width:0%"></i></div><div class="row" id="rtVActs"><button class="btn ghost small" id="rtVCancel">Batal</button></div></div>`;
+  document.body.appendChild(ov); canvas.className = "rt-vcanvas"; $(".rt-vprev", ov).appendChild(canvas);
+  scene.draw(ctx, 0);
+  const stream = canvas.captureStream(30);
+  let rec; try{ rec = new MediaRecorder(stream, mime ? { mimeType: mime, videoBitsPerSecond: 6_000_000 } : { videoBitsPerSecond: 6_000_000 }); }catch(e){ try{ rec = new MediaRecorder(stream); }catch(e2){ ov.remove(); WP.toast("Perekaman video gagal dimulai di browser ini."); return; } }
+  const chunks = []; rec.ondataavailable = e => { if(e.data && e.data.size) chunks.push(e.data); };
+  let cancelled = false, raf = 0;
+  $("#rtVCancel", ov).onclick = () => { cancelled = true; cancelAnimationFrame(raf); try{ rec.stop(); }catch(e){} ov.remove(); };
+  const stopped = new Promise(res => { rec.onstop = res; });
+  rec.start(500);
+  const start = performance.now();
+  await new Promise(res => { const step = now => { if(cancelled) return res(); const time = (now - start) / 1000;
+      scene.draw(ctx, Math.min(time, scene.total)); $("#rtVBar", ov).style.width = Math.min(100, time/scene.total*100) + "%";
+      $("#rtVProg", ov).textContent = `${Math.min(Math.ceil(time), Math.ceil(scene.total))} dari ${Math.ceil(scene.total)} detik · biarkan layar tetap terbuka`;
+      if(time < scene.total + 0.4) raf = requestAnimationFrame(step); else res(); }; raf = requestAnimationFrame(step); });
+  if(cancelled) return;
+  rec.stop(); await stopped;
+  const type = (rec.mimeType || mime || "video/webm").split(";")[0]; const ext = type.includes("mp4") ? "mp4" : "webm";
+  const blob = new Blob(chunks, { type });
+  const fname = `rute-${(t.name || "trip").toLowerCase().replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"") || "trip"}.${ext}`;
+  const file = new File([blob], fname, { type });
+  const url = URL.createObjectURL(blob);
+  $(".rt-vprev", ov).innerHTML = `<video src="${url}" autoplay loop muted playsinline></video>`;
+  $(".rt-vtxt", ov).innerHTML = `<b>Video siap</b><span>${Math.round(scene.total)} detik · ${(blob.size/1048576).toFixed(1).replace(".", ",")} MB · ${ext.toUpperCase()}</span>`;
+  $(".meter", ov).remove();
+  const canShare = !!(navigator.canShare && navigator.canShare({ files: [file] }));
+  $("#rtVActs", ov).innerHTML = `${canShare ? `<button class="btn primary" id="rtVShare">Simpan ke Foto / Bagikan</button>` : ""}<a class="btn ${canShare ? "ghost" : "primary"}" id="rtVDl" href="${url}" download="${esc(fname)}">Unduh</a><button class="btn ghost" id="rtVClose">Tutup</button>`;
+  if(canShare) $("#rtVShare", ov).onclick = async () => { try{ await navigator.share({ files: [file], title: t.name || "Rute perjalanan" }); }catch(e){} };
+  $("#rtVClose", ov).onclick = () => { ov.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000); };
+}
+
 /* ---------- trip sheet section ---------- */
 function legRow(l, i){
   const m = MODES[l.mode] || MODES.car; const d = legKm(l);
@@ -308,7 +473,7 @@ function mountTrip(t, sh){
   host.innerHTML = `<div class="rt-card">
     <div class="rt-maphead"><span class="t">Rute perjalanan</span>${legs.length ? `<span class="rt-pill">${fmtKm(total)}</span>` : ""}</div>
     ${legs.length ? `<svg class="rt-map" aria-label="Peta rute trip"></svg>
-      <div class="rt-foot"><span class="sum">${nPlaces} tempat · ${legs.length} perjalanan</span><button class="btn small ghost" data-rt="play">▶ Putar rute</button></div>
+      <div class="rt-foot"><span class="sum">${nPlaces} tempat · ${legs.length} perjalanan</span><button class="btn small ghost" data-rt="play">▶ Putar</button><button class="btn small ghost" data-rt="video">Simpan video</button></div>
       <div class="rt-foot" style="border-top:0;padding-top:0"><div class="rt-modes">${modeTotals(legs).map(([m,d])=>`<span class="rt-mchip">${icon(m, 14, MODES[m].color)}${MODES[m].label} ${fmtKm(d)}</span>`).join("")}</div></div>`
     : `<div class="rt-empty">Gambar rute trip ini di peta: pesawat lewat udara, kapal lewat laut, mobil atau motor lewat darat. ${hasLoc ? "Waypoint bisa menyusunnya otomatis dari lokasi foto dan Timeline." : "Tambahkan perjalanan pertama, misalnya Jakarta ke Istanbul naik pesawat."}</div>`}
   </div>
@@ -321,6 +486,7 @@ function mountTrip(t, sh){
     const lb = ev.target.closest("[data-leg]"); if(lb){ editLeg(t, legs.find(l=>l.id===lb.dataset.leg), () => mountTrip(t, sh)); return; }
     const b = ev.target.closest("[data-rt]"); if(!b) return; const act = b.dataset.rt;
     if(act === "play"){ rm?.stop(); rm?.play(); }
+    if(act === "video"){ rm?.stop(); makeVideo(t); }
     if(act === "add"){ const last = legs.at(-1); editLeg(t, null, () => mountTrip(t, sh), last ? { from: last.to, date: last.date } : {}); }
     if(act === "auto"){
       const run = async () => { b.disabled = true; const old = b.textContent;
@@ -434,5 +600,5 @@ WP.hooks.scale.push(k => rescaleMain(k));
 WP.hooks.layout.push(() => drawMain());
 WP.hooks.refresh.push(() => { drawMain(); renderStat(); });
 addToggle(); drawMain(); renderStat();
-window.WPRoutes = { mountTrip, routeMap, guessMode, autoLegs, tripStops, MODES };
+window.WPRoutes = { mountTrip, routeMap, guessMode, autoLegs, tripStops, MODES, makeVideo, videoScene };
 })();
