@@ -291,6 +291,8 @@ function clearAll(){ if(memMode){ Object.values(mem).forEach(m=>m.clear()); retu
   return Promise.all(["photos","trips","visits","meta","trace"].map(s=>tx(s,"readwrite",st=>st.clear()))); }
 
 /* ---------- state ---------- */
+const HOOKS = { scale:[], layout:[], refresh:[] };
+const runHooks = (k, ...a) => HOOKS[k].forEach(f => { try{ f(...a); }catch(e){ console.error(e); } });
 const S = { photos:[], trips:[], visits:[], trace:[], tab:"map", albumFilter:"all", demo:false, sel:null, selMode:false, picked:new Set() };
 const urlCache = new Map();
 const thumbURL = p => { if(p.demoColor) return ""; let u = urlCache.get(p.id+"t"); if(!u){ u = URL.createObjectURL(p.thumb); urlCache.set(p.id+"t", u); } return u; };
@@ -333,6 +335,7 @@ const gSphere = gRoot.append("path").attr("class","sphere");
 const gGrat = gRoot.append("path").attr("class","grat");
 const gCountries = gRoot.append("g");
 const gPins = gRoot.append("g");
+const gRoutes = gRoot.append("g").attr("class","routes");
 const gLabels = gRoot.append("g");
 const countryPaths = gCountries.selectAll("path").data(features).join("path").attr("class","country")
   .on("click", (ev,f) => { if(f.id !== "AQ" || true) openCountry(f.id); });
@@ -344,12 +347,14 @@ function layoutMap(){
   countryPaths.attr("d", path);
   zoom = d3.zoom().scaleExtent([1, 60]).translateExtent([[0,0],[W,H]]).on("zoom", ev => { gRoot.attr("transform", ev.transform); curK = ev.transform.k; scaleOverlays(); });
   svg.call(zoom).on("dblclick.zoom", null);
+  runHooks("layout");
   renderMapData();
 }
 const largestCentroid = f => { if(f.geometry.type !== "MultiPolygon") return path.centroid(f);
   let best=null, ba=-1; for(const poly of f.geometry.coordinates){ const g={type:"Polygon",coordinates:poly}; const a=path.area(g); if(a>ba){ba=a;best=g;} } return path.centroid(best); };
 function scaleOverlays(){
   gPins.selectAll("circle").attr("r", 3.2/curK);
+  runHooks("scale", curK);
   // hide day labels that would collide on screen; longest stays win
   const placed = [];
   gLabels.selectAll("g.dlabel").attr("transform", d => `translate(${d.x},${d.y}) scale(${1/curK})`)
@@ -608,6 +613,7 @@ function openTrip(id, focusName=false){
     <label class="f">Nama trip<input class="inp" id="tName" value="${esc(t.name)}"></label>
     <div class="kv"><div><b>${i.ndays}</b><span>hari</span></div><div><b>${i.cs.length}</b><span>negara</span></div><div><b>${i.ps.length}</b><span>foto</span></div></div>
     ${i.cs.length ? `<div class="chips">${i.cs.map(c=>`<button class="chip" data-country="${c}">${flag(c)} ${esc(cname(c))}</button>`).join("")}</div>` : ""}
+    <div id="tRoute"></div>
     <label class="f">Cerita dan kenangan<textarea class="inp" id="tNotes" placeholder="Apa yang paling diingat dari perjalanan ini? Makanan, orang yang ditemui, kejadian lucu…">${esc(t.notes||"")}</textarea></label>
     <div class="row"><button class="btn primary small" id="tAdd">Tambah foto ke trip ini</button></div>
     ${dayKeys.map((d,ix)=>{ const ps = groups.get(d); const cs=[...new Set(ps.map(p=>p.country).filter(Boolean))];
@@ -618,6 +624,7 @@ function openTrip(id, focusName=false){
   const save = () => { clearTimeout(saveT); saveT = setTimeout(async ()=>{ t.name = $("#tName",sh).value.trim() || "Trip"; t.notes = $("#tNotes",sh).value; await put("trips", t); sh.querySelector(".sh-head h2").firstChild.textContent = t.name; renderTrips(); }, 400); };
   $("#tName",sh).addEventListener("input", save); $("#tNotes",sh).addEventListener("input", save);
   if(focusName) setTimeout(()=>{ const n=$("#tName",sh); n.focus(); n.select(); }, 250);
+  window.WPRoutes?.mountTrip(t, sh);
   $("#tAdd",sh).onclick = () => pickPhotos(t.id);
   $("#tDel",sh).onclick = () => { $("#tDelWrap",sh).innerHTML = `<div class="confirm">Hapus trip ini? Foto tetap ada di album.<button class="btn danger small" id="tDelYes">Ya, hapus trip</button><button class="btn ghost small" id="tDelNo">Batal</button></div>`;
     $("#tDelNo",sh).onclick = () => { closeSheet(); openTrip(id); };
@@ -972,11 +979,13 @@ async function refresh(keepSheets=false){
   if(S.albumFilter==="noloc" && !S.photos.some(p=>!p.country)) S.albumFilter="all";
   if(S.albumFilter==="fav" && !S.photos.some(p=>p.fav)) S.albumFilter="all";
   const sum = summary(); renderStats(sum); renderMapData(); renderTrips(); renderAlbum(); renderMore();
+  runHooks("refresh");
 }
 let rT; window.addEventListener("resize", ()=>{ clearTimeout(rT); rT = setTimeout(()=>{ if(S.tab==="map"){ layoutMap(); } else W = 0; }, 150); });
 
 /* bridge for timeline.js */
-window.WP = { get S(){ return S; }, processFile, putMany, refresh, countryAt, cname, flag, thumbURL, toast, setTab };
+window.WP = { get S(){ return S; }, processFile, putMany, refresh, countryAt, cname, flag, thumbURL, toast, setTab,
+  put, sheet, closeSheet, features, projection, gRoutes, hooks:HOOKS, get curK(){ return curK; } };
 (async () => {
   await openDB();
   try{ await load(); }catch(e){ memMode = true; }
@@ -988,6 +997,7 @@ window.WP = { get S(){ return S; }, processFile, putMany, refresh, countryAt, cn
 })();
 </script>
 <script src="timeline.js"></script>
+<script src="routes.js"></script>
 
 </body>
 </html>
