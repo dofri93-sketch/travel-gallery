@@ -341,7 +341,8 @@ nav.addEventListener("click", e => { const b = e.target.closest("button[data-tab
     if(MERGE_TIMELINE && b.dataset.tab === "timeline") tab.setAttribute("aria-selected", "true"); }); });
 const openTimeline = () => { const b = tlBtn(); if(b){ b.click(); window.scrollTo(0, 0); } };
 const openVoyage = () => tab.click();
-window.WPVoyage = { open: openVoyage, render, get V(){ return V; }, autoDetect };
+async function setItin(k, rows){ k.itin = rows; await saveMeta(); await WP.refresh(true); render(); }
+window.WPVoyage = { open: openVoyage, render, get V(){ return V; }, autoDetect, contract, setItin };
 
 let tick = null;
 function render(){
@@ -378,6 +379,7 @@ function render(){
          return nP ? `<div class="vy-next"><span class="note">Berikutnya</span>${up.length ? up.map(s=>`<div class="vy-nx"><span class="d">${fmtDS(fromKey(s.d))}</span><span class="grow">${s.port ? `${fl(s.port.cc)} ${esc(s.port.name)}` : "Di laut"}</span>${s.arr || s.dep ? `<span class="note">${esc(s.arr || "")}${s.dep ? `–${esc(s.dep)}` : ""}</span>` : ""}</div>`).join("") : `<p class="note">Itinerary sudah selesai.</p>`}</div>` : `<p class="note">Isi itinerary kapal, dan pelabuhan akan tercatat sendiri sesuai jadwal.</p>`; })() : ""}
        <div class="row"><button class="btn ghost small" id="vyK">Ubah ${kName.toLowerCase()}</button>${ship ? `<button class="btn ${(k.itin||[]).length ? "ghost" : "primary"} small" id="vyIt">${(k.itin||[]).length ? "Itinerary" : "Isi itinerary kapal"}</button>` : ""}</div></div>`
        : `<div class="panel"><h3>${kName}</h3><p>${ship ? "Isi tanggal naik kapal dan selesai kontrak. Waypoint menghitung hari di laut, hari di pelabuhan, dan sisa hari sampai pulang." : "Isi tanggal berangkat dan pulang. Waypoint menghitung sisa hari, dan angka di bawah hanya untuk perjalanan ini."}</p><div class="row"><button class="btn primary small" id="vyK">Atur ${kName.toLowerCase()}</button></div></div>`}
+   ${ship ? `<div id="vyCrew"></div>` : ""}
    <div class="panel">${k ? `<div class="vy-seg" role="group" aria-label="Rentang"><button data-scope="contract" aria-pressed="${V.scope==="contract"}">${ship ? "Kontrak ini" : "Perjalanan ini"}</button><button data-scope="all" aria-pressed="${V.scope!=="contract"}">Semua</button></div>` : ""}
      <div class="vy-nums">${nums.map(([v,l])=>`<div><b>${v}</b><span>${l}</span></div>`).join("")}</div>
      <p class="note">${ship && n.seaDays != null ? `${n.portDays} hari di pelabuhan. ` : ""}${ship && n.ashore ? `Turun ke darat di ${n.ashore} pelabuhan. ` : ""}Jarak dihitung garis lurus antar tempat, jadi jarak sebenarnya sedikit lebih jauh.</p></div>
@@ -393,6 +395,7 @@ function render(){
      <label class="row" style="justify-content:space-between;font-size:14px;flex-wrap:nowrap"><span><b style="color:var(--ink)">Mode crew kapal pesiar</b><br><span class="note">Pelabuhan, turun ke darat, hari di laut, mil laut, kontrak, dan jam kembali ke kapal. Matikan untuk check-in kota biasa saat liburan.</span></span><input type="checkbox" class="vy-switch" id="vyShip" ${ship?"checked":""}></label>
      ${ship ? `<label class="row" style="justify-content:space-between;font-size:14px;flex-wrap:nowrap"><span>Hitung negara walau tidak turun ke darat</span><input type="checkbox" class="vy-switch" id="vyCount" ${V.countDocked?"checked":""}></label>` : ""}</details>`;
   bind(cur, ab);
+  const crewEl = $("#vyCrew", view); if(crewEl) window.WPCrew?.mount?.(crewEl);
   clearInterval(tick); tick = setInterval(() => { if(view.hidden){ clearInterval(tick); return; } const h = $("#vyHere", view); if(h) h.textContent = hm(Date.now()); const o = $("#vyHome", view); if(o) o.textContent = timeIn(V.home); paintAboard(); }, 15000);
   paintAboard();
 }
@@ -555,7 +558,7 @@ function editContract(){
     if(!d.on){ WP.toast("Isi tanggal berangkat"); return; }
     if(d.off && d.off < d.on){ WP.toast("Tanggal pulang harus setelah tanggal berangkat"); return; }
     const i = V.contracts.findIndex(x=>x.id===d.id); if(i < 0) V.contracts.push(d); else V.contracts[i] = d;
-    V.contracts.sort((a,b)=>a.on.localeCompare(b.on)); await saveMeta(); WP.closeSheet(); V.scope = "contract"; const n = await autoDetect(); if(n) WP.toast(`${n} pelabuhan ditemukan dari Timeline`); render(); };
+    V.contracts.sort((a,b)=>a.on.localeCompare(b.on)); await saveMeta(); WP.closeSheet(); window.WPCrew?.syncProfile?.(); V.scope = "contract"; const n = await autoDetect(); if(n) WP.toast(`${n} pelabuhan ditemukan dari Timeline`); render(); };
   sh.querySelector("#vyKnew")?.addEventListener("click", () => { WP.closeSheet(); const prev = contract(); if(prev && !prev.off){ prev.off = dayKey(Date.now() - DAY); } V.contracts.push({ id: uid(), ship: ship ? prev?.ship || "" : "", on: dayKey(Date.now()), off: "" }); editContract(); });
 }
 function aboardSheet(cur){

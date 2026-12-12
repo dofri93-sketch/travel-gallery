@@ -1,0 +1,11 @@
+# Cloudflare Pages config. Deploy from a folder laid out as:
+#   ./wrangler.toml  ./functions/  ./public/ (the site: index.html, app/, photos/ ...)
+# See README: "Deploying".
+name = "travel-gallery"
+pages_build_output_dir = "public"
+compatibility_date = "2025-06-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "waypoint-crew"
+database_id = "b9d40ac6-ef80-4eef-9444-4aeb301d346d"
