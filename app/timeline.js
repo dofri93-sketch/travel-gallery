@@ -43,6 +43,9 @@ async function addPoint(pos, src="live"){
   if(prev && dist(prev, p) < Math.max(120, p.acc) && p.t - prev.t < 10*60000){ paintRec(); return; }
   T.points.push(p); await putAll("points", [p]);
   scheduleRender(); queueGeocode();
+  // first point in a country that day: update the map and header counts
+  const cc = WP.countryAt(p.lon, p.lat), key = cc && `${cc}|${dayKey(p.t)}`;
+  if(key && !seenCD.has(key)){ seenCD.add(key); if(seenCD.size > 1 || T.points.length > 1) WP.refresh(true); }
 }
 function geoErr(e){ T.status = e.code === 1 ? "denied" : "err"; paintRec(); if(e.code === 1) stopRec(false); }
 function startRec(save=true){
@@ -69,6 +72,8 @@ document.addEventListener("visibilitychange", () => {
 /* ---------- city names (reverse geocoding, cached on the phone) ---------- */
 const cellKey = (lat, lon) => `${(Math.round(lat*50)/50).toFixed(2)},${(Math.round(lon*50)/50).toFixed(2)}`; // ~2 km cells
 const placeOf = s => T.places.get(cellKey(s.lat, s.lon));
+// open sea: not inside any country and not near a known port. No city to look up out there.
+const isSea = s => { if(s.sea == null) s.sea = !WP.countryAt(s.lon, s.lat) && !(window.WPPorts?.nearest(s.lat, s.lon, 15)); return s.sea; };
 let geoBusy = false, geoFail = 0;
 async function lookup(lat, lon){
   const tries = [
@@ -87,7 +92,7 @@ async function queueGeocode(){
   if(geoBusy || !navigator.onLine) return; geoBusy = true;
   try{
     for(;;){
-      const need = [...new Map(stops().filter(s=>!placeOf(s)).map(s=>[cellKey(s.lat, s.lon), s])).values()];
+      const need = [...new Map(stops().filter(s=>!placeOf(s) && !isSea(s)).map(s=>[cellKey(s.lat, s.lon), s])).values()];
       if(!need.length || geoFail >= 3) break;
       paintGeo(need.length);
       const s = need[0], k = cellKey(s.lat, s.lon);
@@ -97,7 +102,10 @@ async function queueGeocode(){
       await new Promise(r=>setTimeout(r, 1100)); // be polite to the free services
     }
   } finally { geoBusy = false; paintGeo(0); }
+  // ship Wi-Fi often says "online" while nothing gets through: try again in a few minutes instead of giving up
+  if(geoFail >= 3){ clearTimeout(geoRetry); geoRetry = setTimeout(() => { geoFail = 0; queueGeocode(); }, 5*60000); }
 }
+let geoRetry = null; const seenCD = new Set();
 window.addEventListener("online", () => { geoFail = 0; queueGeocode(); });
 
 /* ---------- from points to stops, cities and days ---------- */
@@ -124,9 +132,11 @@ function segments(){
   // merge consecutive stops that sit in the same city into one visit; split at midnight for the day list
   const segs = []; let cur = null;
   for(const s of stops()){
-    const pl = placeOf(s); const ck = cityKey(pl) || ("?" + (WP.countryAt(s.lon, s.lat) || cellKey(s.lat, s.lon)));
-    if(cur && cur.ck === ck && dayKey(cur.end) === dayKey(s.start) && s.start - cur.end < 6*3600000){ cur.end = s.end; cur.stops.push(s); }
-    else { cur = { ck, pl, start: s.start, end: s.end, stops: [s], lat: s.lat, lon: s.lon }; segs.push(cur); }
+    const sea = isSea(s);
+    const pl = sea ? null : placeOf(s); const ck = sea ? "~sea" : (cityKey(pl) || ("?" + (WP.countryAt(s.lon, s.lat) || cellKey(s.lat, s.lon))));
+    // a sea passage stays one entry, even across midnight
+    if(cur && cur.ck === ck && (sea ? s.start - cur.end < 12*3600000 : dayKey(cur.end) === dayKey(s.start) && s.start - cur.end < 6*3600000)){ cur.end = s.end; cur.stops.push(s); }
+    else { cur = { ck, pl, sea, start: s.start, end: s.end, stops: [s], lat: s.lat, lon: s.lon }; segs.push(cur); }
   }
   return segs;
 }
@@ -217,6 +227,23 @@ pick.addEventListener("change", async () => {
   WP.toast(out.length ? `${out.length} foto ditambahkan ke ${g.pl?.city || "kunjungan ini"}` + (failed ? ` · ${failed} gagal` : "") : "Foto tidak bisa dibaca.");
 });
 
+const seaNm = g => { let m = 0; for(let i = 1; i < g.stops.length; i++) m += dist(g.stops[i-1], g.stops[i]); return m/1852; };
+
+/* ---------- feed the map, backups ---------- */
+// days per country from recorded places on land (the map and header count these too)
+WP.hooks.summary?.push(() => {
+  const m = new Map();
+  for(const s of stops()){ if(isSea(s)) continue; const cc = placeOf(s)?.cc || WP.countryAt(s.lon, s.lat); if(!cc) continue;
+    if(!m.has(cc)) m.set(cc, new Set()); m.get(cc).add(dayKey(s.start)); m.get(cc).add(dayKey(s.end)); }
+  return m;
+});
+WP.hooks.backup?.push(async () => ({ timeline: { points: await getAll("points"), places: await getAll("places") } }));
+WP.hooks.restore?.push(async data => {
+  const t = data.timeline; if(!t) return;
+  await putAll("points", t.points || []); await putAll("places", t.places || []);
+  T.points = (await getAll("points")).sort((a,b)=>a.t-b.t); (await getAll("places")).forEach(p=>T.places.set(p.k, p)); stopCache = null; scheduleRender();
+});
+
 /* ---------- UI ---------- */
 const css = document.createElement("style");
 css.textContent = `
@@ -274,34 +301,35 @@ function paintRec(){
   el.querySelector("small").textContent = sub;
   const sw = $("#tlSwitch", view); if(sw) sw.checked = T.rec;
 }
-function paintGeo(n){ const el = $("#tlGeo", view); if(el) el.textContent = n ? `Mencari nama kota… ${n} tempat lagi` : (geoFail >= 3 ? "Nama kota dicari lagi saat ada internet." : ""); }
+function paintGeo(n){ const el = $("#tlGeo", view); if(el) el.textContent = geoFail >= 3 || !navigator.onLine ? "Nama kota dicari lagi saat ada internet." : n ? `Mencari nama kota… ${n} tempat lagi` : ""; }
 
 let autoBusy = false;
 async function render(){
   if(view.hidden) return;
   const segs = segments(); const cs = cities(segs);
   const countries = new Set(cs.map(c=>c.pl.cc).filter(Boolean));
-  const days = new Set(segs.flatMap(g=>[dayKey(g.start), dayKey(g.end)]));
+  const days = new Set(segs.filter(g=>!g.sea).flatMap(g=>[dayKey(g.start), dayKey(g.end)]));
   if(!autoBusy){ autoBusy = true; let n = 0; try{ n = await autoLocate(segs); } finally { autoBusy = false; } if(n){ WP.toast(`${n} foto tanpa lokasi otomatis diberi lokasi dari timeline`); stopCache = null; return render(); } }
   const shown = T.filter ? segs.filter(g=>g.ck === T.filter) : segs;
   const byDay = new Map(); for(const g of shown.slice().reverse()){ const k = dayKey(g.start); if(!byDay.has(k)) byDay.set(k, []); byDay.get(k).push(g); }
   const dayList = [...byDay.entries()].slice(0, T.more || 30);
   const fl = WP.flag || (() => "");
-  view.innerHTML = `<h1 class="vt">Timeline</h1><p class="sub">Tempat dan kota yang Boss kunjungi, terekam otomatis.</p>
+  view.innerHTML = `${document.body.classList.contains("wp-merged") ? `<button class="btn ghost small" id="tlBack" style="margin:0 0 10px">‹ Singgah</button>` : ""}<h1 class="vt">Timeline</h1><p class="sub">Tempat dan kota yang Boss kunjungi, terekam otomatis.</p>
    <div class="panel">
      <div class="tl-rec" id="tlRec"><span class="tl-dot"></span><div class="grow"><b>Rekam lokasi</b><small></small></div><input type="checkbox" class="tl-switch" id="tlSwitch" aria-label="Rekam lokasi"></div>
      <div class="tl-opt"><span>Jaga layar tetap menyala saat merekam</span><input type="checkbox" class="tl-switch" id="tlWake" ${T.wantWake?"checked":""} aria-label="Jaga layar tetap menyala"></div>
      <details class="note"><summary>Kenapa harus dibuka?</summary><p style="margin:6px 0 0">iPhone hanya mengizinkan aplikasi web membaca lokasi saat aplikasinya terbuka di layar. Jadi Waypoint merekam setiap kali Boss membukanya. Celah di antaranya diisi otomatis dari foto ber-GPS dan dari impor Google Timeline (Google Maps di iPhone bisa merekam di latar belakang). Untuk rekam 24 jam tanpa membuka aplikasi, perlu aplikasi iPhone asli dari App Store.</p></details>
    </div>
-   <div class="panel"><div class="tl-nums"><div><b>${cs.length}</b><span>Kota</span></div><div><b>${countries.size}</b><span>Negara</span></div><div><b>${stops().length}</b><span>Singgah</span></div><div><b>${days.size}</b><span>Hari</span></div></div>
+   <div class="panel"><div class="tl-nums"><div><b>${cs.length}</b><span>Kota</span></div><div><b>${countries.size}</b><span>Negara</span></div><div><b>${segs.filter(g=>!g.sea).length}</b><span>Singgah</span></div><div><b>${days.size}</b><span>Hari</span></div></div>
      <p class="note" id="tlGeo"></p></div>
    ${cs.length ? `<div class="panel"><h3>Kota yang dikunjungi</h3><div class="tl-chips">${T.filter ? `<button class="chip" data-tlcity="">Semua</button>` : ""}${cs.map(c=>`<button class="chip" aria-pressed="${T.filter===c.ck}" data-tlcity="${esc(c.ck)}">${fl(c.pl.cc)} ${esc(c.pl.city)}<small>${c.days.size} hari</small></button>`).join("")}</div></div>` : ""}
    ${dayList.length ? dayList.map(([k, gs]) => `<div class="tl-day">${fmtDayL(k)}</div><div class="tl-list">${gs.map(g => { const i = segs.indexOf(g); const ph = photosFor(g); const dur = g.end - g.start;
-       const title = g.pl ? esc(g.pl.city) : `${fl(WP.countryAt(g.lon, g.lat))} ${esc(WP.cname(WP.countryAt(g.lon, g.lat)) || "Lokasi")} <span class="note">· mencari nama kota</span>`;
-       const sub = g.pl ? [g.pl.area, g.pl.region, WP.cname(g.pl.cc)].filter((x,j,a)=>x && a.indexOf(x)===j).map(esc).join(" · ") : "";
+       const port = !g.sea && !g.pl ? window.WPPorts?.nearest(g.lat, g.lon, 6) : null; // offline: name the port while the city name waits for internet
+       const title = g.sea ? `Di laut` : g.pl ? esc(g.pl.city) : port ? `${fl(port.cc)} ${esc(port.name)} <span class="note">· pelabuhan</span>` : `${fl(WP.countryAt(g.lon, g.lat))} ${esc(WP.cname(WP.countryAt(g.lon, g.lat)) || "Lokasi")} <span class="note">· mencari nama kota</span>`;
+       const sub = g.sea ? `${g.stops.length} titik${dur > 3600000 ? ` · sekitar ${Math.round(seaNm(g))} mil laut` : ""}` : g.pl ? [g.pl.area, g.pl.region, WP.cname(g.pl.cc)].filter((x,j,a)=>x && a.indexOf(x)===j).map(esc).join(" · ") : "";
        return `<div class="tl-seg"><h4>${title}</h4><div class="tm">${hm(g.start)}${dur > 60000 ? `–${hm(g.end)} · ${fmtDur(dur)}` : ""}${sub ? ` · ${sub}` : ""}</div>
          ${ph.length ? `<div class="grid">${ph.slice(0, 12).map(p=>`<button data-photo="${p.id}" style="background-image:url('${WP.thumbURL(p)}')" aria-label="Foto"></button>`).join("")}</div>${ph.length > 12 ? `<p class="note">+${ph.length-12} foto lagi</p>` : ""}` : ""}
-         <button class="btn ghost small tl-add" data-tladd="${i}">+ Foto ke sini</button></div>`; }).join("")}</div>`).join("")
+         ${g.sea ? "" : `<button class="btn ghost small tl-add" data-tladd="${i}">+ Foto ke sini</button>`}</div>`; }).join("")}</div>`).join("")
        + (byDay.size > dayList.length ? `<div class="row" style="justify-content:center;margin-top:12px"><button class="btn ghost small" id="tlMore">Tampilkan hari sebelumnya</button></div>` : "")
      : `<div class="tl-empty">Belum ada tempat terekam.<br>Nyalakan <b>Rekam lokasi</b>, tambahkan foto ber-GPS, atau impor Google Timeline.</div>`}
    <div class="panel"><h3>Riwayat dari Google Maps</h3>
@@ -315,6 +343,7 @@ async function render(){
    <div class="panel"><h3>Privasi</h3><p>Titik lokasi hanya disimpan di HP ini. Untuk nama kota, koordinat kasar (sekitar 2 km) dikirim ke layanan peta gratis BigDataCloud atau OpenStreetMap.</p>
      <div class="row" id="tlWipeWrap"><button class="btn danger small" id="tlWipe">Hapus riwayat lokasi</button></div></div>`;
   paintRec(); paintGeo(geoBusy ? 1 : 0);
+  $("#tlBack", view)?.addEventListener("click", () => window.WPVoyage?.open());
   $("#tlSwitch", view).onchange = e => e.target.checked ? startRec() : stopRec();
   $("#tlWake", view).onchange = e => { T.wantWake = e.target.checked; LS.set("wake", T.wantWake ? "1" : "0"); keepAwake(T.wantWake && T.rec); };
   $("#tlGImport", view).onclick = () => { gpick.value = ""; gpick.click(); };
@@ -331,6 +360,7 @@ async function render(){
   try{ T.points = (await getAll("points")).sort((a,b)=>a.t-b.t); (await getAll("places")).forEach(p=>T.places.set(p.k, p)); }catch(e){}
   T.wantWake = LS.get("wake") === "1";
   if(LS.get("rec") === "1") startRec(false);
-  window.WPTimeline = { stops, segments, cities, collectGoogle, render }; // handy for testing
+  window.WPTimeline = { stops, segments, cities, collectGoogle, render, isSea, get points(){ return T.points; }, start: startRec, stop: stopRec, get rec(){ return T.rec; }, addPoint }; // used by voyage.js, handy for testing
+  if(T.points.length) WP.refresh(true); // recorded places count on the map
 })();
 })();

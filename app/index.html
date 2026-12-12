@@ -39,6 +39,13 @@ header.top{padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:ma
 .wordmark{font-family:var(--f-display);font-weight:700;font-size:26px;letter-spacing:-.02em;display:flex;align-items:center;gap:8px}
 .wordmark svg{width:24px;height:24px}
 .lock{font-size:12px;color:var(--muted);display:flex;align-items:center;gap:5px;background:var(--chip);padding:5px 9px;border-radius:999px}
+body:not([data-tab="map"]) #stats{display:none}
+details.panel.fold>summary{list-style:none;cursor:pointer;display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+details.panel.fold>summary::-webkit-details-marker{display:none}
+details.panel.fold>summary h3{margin:0}
+details.panel.fold>summary::after{content:"";width:8px;height:8px;border-right:1.5px solid var(--muted);border-bottom:1.5px solid var(--muted);transform:rotate(45deg);flex:none;align-self:center;transition:transform .2s}
+details.panel.fold[open]>summary::after{transform:rotate(-135deg)}
+details.panel.fold>summary .note{margin-left:auto;font-size:13px}
 .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
 .stat{display:flex;flex-direction:column;gap:1px;min-width:0}
 .stat b{font-family:var(--f-display);font-size:22px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.1}
@@ -195,7 +202,7 @@ textarea.inp{min-height:110px;resize:vertical;line-height:1.5}
 </style>
 <style>:root{padding-top:env(safe-area-inset-top,0px)}body{margin:0}[hidden]{display:none!important}img{max-width:100%}</style>
 </head>
-<body>
+<body data-tab="map">
 
 
 <div class="app">
@@ -291,7 +298,7 @@ function clearAll(){ if(memMode){ Object.values(mem).forEach(m=>m.clear()); retu
   return Promise.all(["photos","trips","visits","meta","trace"].map(s=>tx(s,"readwrite",st=>st.clear()))); }
 
 /* ---------- state ---------- */
-const HOOKS = { scale:[], layout:[], refresh:[] };
+const HOOKS = { scale:[], layout:[], refresh:[], summary:[], backup:[], restore:[] };
 const runHooks = (k, ...a) => HOOKS[k].forEach(f => { try{ f(...a); }catch(e){ console.error(e); } });
 const S = { photos:[], trips:[], visits:[], trace:[], tab:"map", albumFilter:"all", demo:false, sel:null, selMode:false, picked:new Set() };
 const urlCache = new Map();
@@ -306,6 +313,8 @@ function summary(){
   for(const p of S.photos){ if(!p.country) continue; let e = by.get(p.country); if(!e){ e={dayset:new Set(),photos:0}; by.set(p.country,e);} e.dayset.add(p.day); e.photos++; }
   for(const t of S.trace){ let e = by.get(t.code); if(!e){ e={dayset:new Set(),photos:0}; by.set(t.code,e);} t.days.forEach(d=>e.dayset.add(d)); e.traced = true; }
   for(const e of by.values()){ e.days = e.dayset.size; }
+  // extra days from add-ons (Timeline locations, port calls); manual day counts below still win
+  for(const f of HOOKS.summary){ try{ for(const [code, days] of f()){ if(!code) continue; let e = by.get(code); if(!e){ e={dayset:new Set(),photos:0,days:0}; by.set(code,e);} if(!e.dayset) e.dayset = new Set(); days.forEach(d=>e.dayset.add(d)); e.days = e.dayset.size; } }catch(err){ console.error(err); } }
   for(const v of S.visits){ let e = by.get(v.code); if(!e){ e={days:0,photos:0}; by.set(v.code,e);} if(v.days != null){ e.days = v.days; e.manual = true; } else if(!e.days) e.manual = true; e.visited = true; }
   return by;
 }
@@ -781,15 +790,15 @@ function renderMore(){
      <div class="contlist">${Object.keys(CONT).filter(k=>k!=="AN"||byCont.AN).map(k=>`<div class="cont"><span>${CONT[k]}</span><b>${byCont[k]||0}</b></div>`).join("")}</div></div>
    ${top.length ? `<div class="panel"><h3>Paling lama tinggal</h3>${top.map(([c,e])=>`<div style="display:flex;flex-direction:column;gap:4px"><div class="row" style="justify-content:space-between"><span>${flag(c)} ${esc(cname(c))}</span><b style="font-variant-numeric:tabular-nums">${e.days} hari</b></div><div class="meter"><i style="width:${(e.days||0)/maxD*100}%"></i></div></div>`).join("")}</div>` : ""}
    ${years.size ? `<div class="panel"><h3>Per tahun</h3>${[...years.entries()].sort((a,b)=>b[0]-a[0]).map(([y,s])=>`<div class="row" style="justify-content:space-between"><b>${y}</b><span>${s.size} negara <span class="flags">${[...s].map(flag).join("")}</span></span></div>`).join("")}</div>` : ""}
-   <div class="panel"><h3>Galeri website</h3>
+   <details class="panel fold"><summary><h3>Galeri website</h3><span class="note">${S.photos.filter(p=>p.fav).length} foto dipilih</span></summary>
      <p>Pilih foto terbaik dengan tombol ☆ saat membuka foto. Foto pilihan dikirim ke website galeri Boss. Lokasi GPS persis tidak ikut, hanya negara dan tanggal.</p>
      <p><b>${S.photos.filter(p=>p.fav).length} foto dipilih</b>${S.photos.some(p=>p.fav) ? ` dari ${new Set(S.photos.filter(p=>p.fav).map(p=>p.country).filter(Boolean)).size} negara` : ""}.</p>
      <label class="f">Judul website<input class="inp" id="siteTitle" value="${esc(SITE.title)}"></label>
      <label class="f">Kalimat pembuka<input class="inp" id="siteTag" value="${esc(SITE.tagline)}"></label>
      <label class="f">Nama Boss<input class="inp" id="siteAuthor" value="${esc(SITE.author)}" placeholder="Nama yang tampil di website"></label>
      <div class="row"><button class="btn primary small" id="siteExport" ${S.photos.some(p=>p.fav)?"":"disabled"}>Ekspor untuk website</button><button class="btn ghost small" data-gofav>Lihat foto pilihan</button></div>
-     <p class="note">Kirim file hasil ekspor ke Claude untuk dipasang di website.</p></div>
-   <div class="panel"><h3>Sumber lain</h3>
+     <p class="note">Kirim file hasil ekspor ke Claude untuk dipasang di website.</p></details>
+   <details class="panel fold"><summary><h3>Impor dari sumber lain</h3><span class="note">Google Timeline, banyak foto</span></summary>
      <p>Isi peta dari riwayat lokasi tanpa menyimpan fotonya. Semua dibaca di HP ini.</p>
      ${traceRows()}
      <div class="row"><button class="btn primary small" id="tlImport">Impor Google Timeline</button><button class="btn ghost small" id="scanBtn">Pindai lokasi banyak foto</button></div>
@@ -798,7 +807,7 @@ function renderMore(){
        <li>Ketuk ikon <b>⋯</b> di kanan atas, pilih <b>Setelan Lokasi dan privasi</b>.</li>
        <li>Gulir ke bawah, ketuk <b>Ekspor data Linimasa</b>, lalu simpan file-nya ke <b>File</b>.</li>
        <li>Kembali ke sini, ketuk <b>Impor Google Timeline</b>, dan pilih file tersebut.</li></ol>
-       <p style="margin-top:6px">File dari Google Takeout lama (Riwayat Lokasi) juga bisa dibaca.</p></details></div>
+       <p style="margin-top:6px">File dari Google Takeout lama (Riwayat Lokasi) juga bisa dibaca.</p></details></details>
    <div class="panel"><h3>Privasi dan cadangan</h3>
      <p>Foto, lokasi, dan catatan hanya disimpan di HP ini. Tidak ada akun dan tidak ada server. Artinya, kalau aplikasi atau data Safari dihapus, isinya ikut hilang. Simpan cadangan secara rutin, misalnya ke iCloud Drive.</p>
      <p id="storeInfo"></p>
@@ -822,6 +831,7 @@ async function exportBackup(){
   toast("Menyiapkan cadangan…");
   const photos = []; for(const p of S.photos){ photos.push({...p, full: await b64(p.full), thumb: await b64(p.thumb)}); }
   const data = { app:"waypoint", version:1, exportedAt:new Date().toISOString(), trips:S.trips, visits:S.visits, trace:S.trace, photos };
+  for(const f of HOOKS.backup){ try{ Object.assign(data, await f()); }catch(err){ console.error(err); } }
   const name = `waypoint-cadangan-${dayOf(new Date())}.json`;
   const file = new File([JSON.stringify(data)], name, {type:"application/json"});
   let dl = null; try{ dl = window.claude?.use ? await window.claude.use("downloads") : null; }catch(e){}
@@ -836,6 +846,7 @@ $("#backupPick").addEventListener("change", async e => {
   try{ const data = JSON.parse(await f.text()); if(data.app !== "jejak" && data.app !== "waypoint") throw new Error("bukan cadangan");
     const photos = []; for(const p of data.photos||[]){ photos.push({...p, full: await unb64(p.full), thumb: await unb64(p.thumb)}); }
     await putMany("trips", data.trips||[]); await putMany("visits", data.visits||[]); await putMany("trace", data.trace||[]); await putMany("photos", photos);
+    for(const f of HOOKS.restore){ try{ await f(data); }catch(err){ console.error(err); } }
     S.demo = false; await refresh(); toast(`Dipulihkan: ${photos.length} foto, ${(data.trips||[]).length} trip`);
   }catch(err){ toast("File ini bukan cadangan Waypoint yang valid."); }
 });
@@ -941,7 +952,7 @@ $("#scanPick").addEventListener("change", async e => {
 });
 
 /* ---------- tabs & glue ---------- */
-function setTab(t){ S.tab = t; document.querySelectorAll("nav.tabs button").forEach(b=>b.setAttribute("aria-selected", b.dataset.tab===t));
+function setTab(t){ S.tab = t; document.body.dataset.tab = t; document.querySelectorAll("nav.tabs button").forEach(b=>b.setAttribute("aria-selected", b.dataset.tab===t));
   ["map","trips","album","more"].forEach(k=>$(`#${k}View`).hidden = k!==t);
   renderSelBar();
   if(t==="map" && !W) layoutMap();
@@ -998,6 +1009,7 @@ window.WP = { get S(){ return S; }, processFile, putMany, refresh, countryAt, cn
 </script>
 <script src="timeline.js"></script>
 <script src="routes.js"></script>
+<script src="voyage.js"></script>
 
 </body>
 </html>
