@@ -300,10 +300,10 @@ body.vy-on #fab{display:none!important}
 #voyageView .vy-call small{color:var(--muted);font-size:13px}
 #voyageView .vy-tag{font-size:11px;border:1px solid var(--line);border-radius:999px;padding:2px 8px;color:var(--muted);white-space:nowrap;flex:none}
 #voyageView .vy-tag.on{border-color:var(--accent);color:var(--accent)}
-#voyageView .vy-aboard{background:var(--ink);color:#fff;border-color:var(--ink)}
-#voyageView .vy-aboard .note{color:rgba(255,255,255,.7)}
-#voyageView .vy-aboard .btn{background:rgba(255,255,255,.14);color:#fff}
-#voyageView .vy-aboard .btn.primary{background:#fff;color:var(--ink)}
+#voyageView .vy-aboard{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+#voyageView .vy-aboard .note{color:inherit;opacity:.72}
+#voyageView .vy-aboard .btn{background:color-mix(in srgb, var(--bg) 16%, transparent);color:var(--bg)}
+#voyageView .vy-aboard .btn.primary{background:var(--bg);color:var(--ink)}
 #voyageView .vy-empty{color:var(--muted);text-align:center;padding:22px 12px;line-height:1.5}
 .vy-switch{appearance:none;-webkit-appearance:none;width:46px;height:28px;border-radius:999px;background:var(--line);position:relative;flex:none;cursor:pointer;transition:background .2s;border:0;margin:0}
 .vy-switch::after{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:transform .2s}
@@ -315,7 +315,7 @@ body.vy-on #fab{display:none!important}
 #voyageView .vy-nx .d{width:56px;flex:none;color:var(--muted);font-size:13px;font-variant-numeric:tabular-nums}
 #voyageView .vy-nx .grow{flex:1;min-width:0}
 .vy-seg button{flex:1;border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:10px 8px;font-size:14px;color:var(--ink)}
-.vy-seg button[aria-pressed="true"]{background:var(--ink);color:#fff;border-color:var(--ink)}
+.vy-seg button[aria-pressed="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .vy-results{display:flex;flex-direction:column;max-height:46vh;overflow:auto;border-top:1px solid var(--line)}
 .vy-results button{display:flex;gap:10px;align-items:center;text-align:left;padding:11px 2px;border:0;border-bottom:1px solid var(--line);background:none;font:inherit;color:inherit}
 .vy-results small{color:var(--muted)}
@@ -393,7 +393,7 @@ function render(){
    <details class="panel fold"><summary><h3>Pengaturan</h3><span class="note">${ship ? "Mode crew · " : ""}Jam rumah ${esc(tzLabel(V.home))}</span></summary>
      <label class="f">Jam rumah<select class="inp" id="vyHomeTz">${tzOptions()}</select></label>
      <label class="row" style="justify-content:space-between;font-size:14px;flex-wrap:nowrap"><span><b style="color:var(--ink)">Mode crew kapal pesiar</b><br><span class="note">Pelabuhan, turun ke darat, hari di laut, mil laut, kontrak, dan jam kembali ke kapal. Matikan untuk check-in kota biasa saat liburan.</span></span><input type="checkbox" class="vy-switch" id="vyShip" ${ship?"checked":""}></label>
-     ${ship ? `<label class="row" style="justify-content:space-between;font-size:14px;flex-wrap:nowrap"><span>Hitung negara walau tidak turun ke darat</span><input type="checkbox" class="vy-switch" id="vyCount" ${V.countDocked?"checked":""}></label>` : ""}</details>`;
+     ${ship ? `<label class="row" style="justify-content:space-between;font-size:14px;flex-wrap:nowrap"><span>Hitung negara walau tidak turun ke darat</span><input type="checkbox" class="vy-switch" id="vyCount" ${V.countDocked?"checked":""}></label>` : ""}<div data-prefs></div></details>`;
   bind(cur, ab);
   const crewEl = $("#vyCrew", view); if(crewEl) window.WPCrew?.mount?.(crewEl);
   clearInterval(tick); tick = setInterval(() => { if(view.hidden){ clearInterval(tick); return; } const h = $("#vyHere", view); if(h) h.textContent = hm(Date.now()); const o = $("#vyHome", view); if(o) o.textContent = timeIn(V.home); paintAboard(); }, 15000);

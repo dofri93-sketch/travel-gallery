@@ -87,12 +87,12 @@ css.textContent = `
 .cw-fr .grow{flex:1;min-width:0}
 .cw-fr b{display:block;font-weight:600}
 .cw-fr small{color:var(--muted);font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
-.cw-badge{min-width:20px;height:20px;border-radius:10px;background:var(--accent);color:#fff;font-size:12px;font-weight:600;display:grid;place-items:center;padding:0 6px}
+.cw-badge{min-width:20px;height:20px;border-radius:10px;background:var(--accent);color:var(--accent-ink);font-size:12px;font-weight:600;display:grid;place-items:center;padding:0 6px}
 nav.tabs [data-tab="voyage"]{position:relative}
 nav.tabs [data-tab="voyage"].cw-dot::after{content:"";position:absolute;top:6px;right:calc(50% - 18px);width:8px;height:8px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 2px var(--surface)}
 .cw-chat{display:flex;flex-direction:column;gap:6px;min-height:40vh;max-height:56vh;overflow:auto;padding:4px 0 8px}
 .cw-msg{max-width:80%;padding:8px 12px;border-radius:14px;line-height:1.4;font-size:15px;white-space:pre-wrap;word-wrap:break-word}
-.cw-msg.me{align-self:flex-end;background:var(--accent);color:#fff;border-bottom-right-radius:4px}
+.cw-msg.me{align-self:flex-end;background:var(--accent);color:var(--accent-ink);border-bottom-right-radius:4px}
 .cw-msg.them{align-self:flex-start;background:var(--chip);border-bottom-left-radius:4px}
 .cw-msg small{display:block;font-size:11px;opacity:.7;margin-top:2px}
 .cw-send{display:flex;gap:8px;align-items:flex-end}
@@ -188,7 +188,7 @@ function openChat(f){
   const sh = WP.sheet(esc(f.name), `<div class="cw-chat" id="cwMsgs"><p class="note" style="text-align:center">Memuat…</p></div>
     <div class="cw-send"><textarea class="inp" id="cwT" rows="1" placeholder="Tulis pesan" maxlength="2000"></textarea><button class="btn primary" id="cwS">Kirim</button></div>`, esc([f.role, f.ship].filter(Boolean).join(" · ")));
   const box = sh.querySelector("#cwMsgs"), ta = sh.querySelector("#cwT"); let last = 0, msgs = [];
-  const draw = () => { box.innerHTML = msgs.length ? msgs.map(m => `<div class="cw-msg ${m.from === C.me.id ? "me" : "them"}">${esc(m.body)}<small>${dayKey(m.t) === dayKey(Date.now()) ? "" : fmtDay(dayKey(m.t)) + " "}${hm(m.t)}</small></div>`).join("") : `<p class="note" style="text-align:center">Belum ada pesan. Sapa ${esc(f.name)}!</p>`; box.scrollTop = box.scrollHeight; };
+  const draw = () => { box.innerHTML = msgs.length ? msgs.map(m => `<div translate="no" class="cw-msg ${m.from === C.me.id ? "me" : "them"}">${esc(m.body)}<small>${dayKey(m.t) === dayKey(Date.now()) ? "" : fmtDay(dayKey(m.t)) + " "}${hm(m.t)}</small></div>`).join("") : `<p class="note" style="text-align:center">Belum ada pesan. Sapa ${esc(f.name)}!</p>`; box.scrollTop = box.scrollHeight; };
   const pull = async () => {
     if(!sh.isConnected){ clearInterval(chatT); return; }
     if(!navigator.onLine){ if(!msgs.length) box.innerHTML = `<p class="note" style="text-align:center">Chat butuh internet.</p>`; return; }
