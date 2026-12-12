@@ -6,11 +6,13 @@
 (() => {
 "use strict";
 const LS = k => { try{ return localStorage.getItem(k); }catch(e){ return null; } };
-const LANGS = [["id","Bahasa Indonesia"],["en","English"],["fil","Filipino"]];
+const LANGS = [["id","Bahasa Indonesia"],["en","English"],["fil","Filipino"],["es","Español"],["pt","Português"],["fr","Français"],["zh","中文"],["hi","हिन्दी"]];
+const EXT = ["es","pt","fr","zh","hi"]; // tables in lang/<code>.js, loaded before the page body
 const lang = LANGS.some(l => l[0] === LS("wp-lang")) ? LS("wp-lang") : "id";
 let themePref = ["light","dark","auto"].includes(LS("wp-theme")) ? LS("wp-theme") : "light";
 const root = document.documentElement;
-root.lang = lang;
+root.lang = lang === "zh" ? "zh-Hans" : lang;
+if(EXT.includes(lang) && document.readyState === "loading") document.write(`<script src="lang/${lang}.js"><\/script>`);
 
 /* ---------- theme ---------- */
 const mq = window.matchMedia ? matchMedia("(prefers-color-scheme: dark)") : null;
@@ -199,10 +201,15 @@ const P = [
 ["Mencari nama kota… # tempat lagi","Looking up city names… # places to go","Hinahanap ang mga lungsod… # lugar pa"],["Hari ke-# dari #","Day # of #","Araw # sa #"],["{x} lagi","{x} left","{x} pa"],
 ];
 const idx = lang === "en" ? 1 : 2;
-const D = new Map(); if(lang !== "id") for(const r of T) D.set(r[0], r[idx]);
+const D = new Map(); if(lang === "en" || lang === "fil") for(const r of T) D.set(r[0], r[idx]);
+let PR = [];
+const mkP = rows => rows.map(([src, out]) => { let re = src.replace(/[.*+?^$()|[\]\\]/g, "\\$&").replace(/#/g, "(\\d+(?:[.,:]\\d+)*)").replace("{x}", "(.+?)").replace("{y}", "(.+?)");
+  const order = []; src.replace(/#|\{x\}|\{y\}/g, m => order.push(m)); return { re: new RegExp("^" + re + "$"), order, out }; });
+let ready = lang === "id" || lang === "en" || lang === "fil";
+function load(){ if(ready) return; const W = window.WP_LANG; if(!W) return; ready = true;
+  for(const [k, v] of Object.entries(W)) D.set(k, v); PR = mkP(Object.entries(W).filter(([k]) => /\{x\}/.test(k))); }
 const NUM = /\d+(?:[.,:]\d+)*/g;
-const PR = lang === "id" ? [] : P.map(r => { const src = r[0]; let re = src.replace(/[.*+?^$()|[\]\\]/g, "\\$&").replace(/#/g, "(\\d+(?:[.,:]\\d+)*)").replace("{x}", "(.+?)").replace("{y}", "(.+?)");
-  const order = []; src.replace(/#|\{x\}|\{y\}/g, m => order.push(m)); return { re: new RegExp("^" + re + "$"), order, out: r[idx] }; });
+if(lang === "en" || lang === "fil") PR = mkP(P.map(r => [r[0], r[idx]]));
 // dates and short words
 const MON_ID = ["Jan","Feb","Mar","Apr","Mei","Jun","Jul","Agu","Sep","Okt","Nov","Des"], MON_EN = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
 const MONL_ID = ["Januari","Februari","Maret","April","Mei","Juni","Juli","Agustus","September","Oktober","November","Desember"], MONL_EN = ["January","February","March","April","May","June","July","August","September","October","November","December"];
@@ -210,11 +217,14 @@ const DAY_ID = ["Min","Sen","Sel","Rab","Kam","Jum","Sab"], DAY_EN = ["Sun","Mon
 const reMonL = new RegExp(`\\b(${MONL_ID.join("|")})\\b(?=\\s+\\d{4})`, "g");
 const reMon = new RegExp(`(\\d)\\s(${MON_ID.join("|")})\\b`, "g");
 const reDay = new RegExp(`\\b(${DAY_ID.join("|")})\\b(?=,?\\s\\d)`, "g");
-const dates = s => s.replace(reMonL, m => MONL_EN[MONL_ID.indexOf(m)]).replace(reMon, (m, d, mo) => `${d} ${MON_EN[MON_ID.indexOf(mo)]}`).replace(reDay, m => (lang === "fil" ? DAY_FIL : DAY_EN)[DAY_ID.indexOf(m)]);
+if(EXT.includes(lang)){ try{ const f = (o, d) => new Intl.DateTimeFormat(lang, o).format(d);
+  for(let i = 0; i < 12; i++){ const d = new Date(2026, i, 15); MON_EN[i] = f({ month: "short" }, d).replace(/\.$/, ""); MONL_EN[i] = f({ month: "long" }, d); }
+  for(let i = 0; i < 7; i++){ DAY_EN[i] = f({ weekday: "short" }, new Date(2026, 1, 1 + i)).replace(/\.$/, ""); } }catch(e){} }
+const dates = s => s.replace(reMonL, m => MONL_EN[MONL_ID.indexOf(m)]).replace(reMon, (m, d, mo) => lang === "zh" ? `${MON_EN[MON_ID.indexOf(mo)]}${d}日` : `${d} ${MON_EN[MON_ID.indexOf(mo)]}`).replace(reDay, m => (lang === "fil" ? DAY_FIL : DAY_EN)[DAY_ID.indexOf(m)]);
 // country names: Indonesian name → code → name in the chosen language
 let CN = null, DN = null;
 const country = s => {
-  if(!CN || !CN.size){ CN = new Map(); try{ for(const [cc, v] of Object.entries(window.JEJAK_COUNTRIES || {})) CN.set(v[0], cc); }catch(e){} try{ DN = new Intl.DisplayNames([lang === "fil" ? "fil" : "en"], { type: "region" }); }catch(e){} }
+  if(!CN || !CN.size){ CN = new Map(); try{ for(const [cc, v] of Object.entries(window.JEJAK_COUNTRIES || {})) CN.set(v[0], cc); }catch(e){} try{ DN = new Intl.DisplayNames([lang], { type: "region" }); }catch(e){} }
   const cc = CN.get(s); if(!cc || !DN) return null; try{ const n = DN.of(cc); return n && n !== cc ? n : null; }catch(e){ return null; }
 };
 const cache = new Map();
@@ -222,11 +232,12 @@ function tr(s, deep=0){
   if(lang === "id" || !s || deep > 3) return s;
   const m = /^(\s*)([\s\S]*?)(\s*)$/.exec(s); const core = m[2]; if(!core || !/[A-Za-z]/.test(core)) return s;
   if(cache.has(core)) return m[1] + cache.get(core) + m[3];
-  const out = tr1(core, deep); if(cache.size < 5000) cache.set(core, out); return m[1] + out + m[3];
+  const out = tr1(core, deep); if(ready && cache.size < 5000) cache.set(core, out); return m[1] + out + m[3];
 }
 function tr1(s, deep){
+  load();
   const nums = s.match(NUM) || []; const key = s.replace(NUM, "#");
-  if(D.has(key)){ let i = 0; return D.get(key).replace(/#/g, () => nums[i++] ?? "#"); }
+  if(D.has(key)){ let i = 0; return D.get(key).replace(/%(\d)/g, (m, n) => nums[n-1] ?? m).replace(/#/g, () => nums[i++] ?? "#"); }
   for(const p of PR){ const g = p.re.exec(s); if(!g) continue; let out = p.out; const vals = {}; const ns = [];
     p.order.forEach((o, i) => { if(o === "#") ns.push(g[i+1]); else vals[o] = tr(g[i+1], deep+1); });
     let j = 0; return out.replace(/#/g, () => ns[j++] ?? "#").replace("{x}", vals["{x}"] ?? "").replace("{y}", vals["{y}"] ?? ""); }
@@ -252,16 +263,16 @@ if(lang !== "id"){
 }
 
 /* ---------- settings panel ---------- */
-const id = s => lang === "id" ? s : (D.get(s) || s);
+const id = s => { load(); return lang === "id" ? s : (D.get(s) || s); };
 function mount(box){
   if(box.dataset.on) return; box.dataset.on = "1";
   const inPanel = !!box.parentElement?.closest(".panel");
   box.innerHTML = `<div class="${inPanel ? "" : "panel"}" translate="no">${inPanel ? "" : `<h3>${id("Tampilan dan bahasa")}</h3>`}
     <div class="prefs-row"><span class="note">${id("Tampilan")}</span><div class="vy-seg" role="group">${[["light","Terang"],["dark","Gelap"],["auto","Ikuti HP"]].map(([v,l]) => `<button data-theme-set="${v}" aria-pressed="${themePref === v}">${id(l)}</button>`).join("")}</div></div>
-    <div class="prefs-row"><span class="note">${id("Bahasa")} · Language</span><div class="vy-seg" role="group">${LANGS.map(([v,l]) => `<button data-lang-set="${v}" aria-pressed="${lang === v}">${l}</button>`).join("")}</div></div></div>`;
+    <div class="prefs-row"><span class="note">${lang === "en" ? "Language" : `${id("Bahasa")} · Language`}</span><select class="inp" data-lang-sel aria-label="Language">${LANGS.map(([v,l]) => `<option value="${v}" ${lang === v ? "selected" : ""}>${l}</option>`).join("")}</select></div></div>`;
   box.querySelectorAll("[data-theme-set]").forEach(b => b.onclick = () => { themePref = b.dataset.themeSet; try{ localStorage.setItem("wp-theme", themePref); }catch(e){} applyTheme();
     document.querySelectorAll("[data-theme-set]").forEach(x => x.setAttribute("aria-pressed", x.dataset.themeSet === themePref)); window.WP?.refresh?.(true); });
-  box.querySelectorAll("[data-lang-set]").forEach(b => b.onclick = () => { if(b.dataset.langSet === lang) return; try{ localStorage.setItem("wp-lang", b.dataset.langSet); }catch(e){} location.reload(); });
+  box.querySelector("[data-lang-sel]").onchange = e => { if(e.target.value === lang) return; try{ localStorage.setItem("wp-lang", e.target.value); }catch(e2){} location.reload(); };
 }
 new MutationObserver(() => document.querySelectorAll("[data-prefs]:not([data-on])").forEach(mount)).observe(root, { subtree: true, childList: true });
 window.WPI18n = { lang, tr, theme: themePref };
