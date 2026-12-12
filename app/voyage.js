@@ -75,9 +75,9 @@ async function putAll(name, rows){ if(!rows.length) return; if(!db){ rows.forEac
   await new Promise((res, rej) => { const tx = db.transaction(name, "readwrite"); const s = tx.objectStore(name); rows.forEach(r=>s.put(r)); tx.oncomplete = res; tx.onerror = () => rej(tx.error); }); }
 async function delRow(name, key){ if(!db){ mem[name].delete(key); return; } await req(db.transaction(name, "readwrite").objectStore(name).delete(key)); }
 
-const V = { calls: [], contracts: [], home: "Asia/Jakarta", countDocked: true, dismissed: new Set(), aboard: null, scope: "contract", ship: false };
+const V = { calls: [], contracts: [], home: "Asia/Jakarta", countDocked: true, dismissed: new Set(), aboard: null, scope: "contract", ship: true };
 const sortCalls = () => V.calls.sort((a,b)=>a.arr-b.arr);
-async function saveMeta(){ await putAll("meta", [{ key: "settings", contracts: V.contracts, home: V.home, countDocked: V.countDocked, dismissed: [...V.dismissed], aboard: V.aboard, ship: V.ship }]); }
+async function saveMeta(){ await putAll("meta", [{ key: "settings", contracts: V.contracts, home: V.home, countDocked: V.countDocked, dismissed: [...V.dismissed], aboard: V.aboard, crewMode: V.ship }]); }
 async function saveCall(c){ const i = V.calls.findIndex(x=>x.id===c.id); if(i < 0) V.calls.push(c); else V.calls[i] = c; sortCalls(); await putAll("calls", [c]); }
 async function removeCall(c){ V.calls = V.calls.filter(x=>x.id!==c.id); if(c.src === "auto") V.dismissed.add(c.akey); await delRow("calls", c.id); await saveMeta(); }
 const current = () => { const c = V.calls.at(-1); return c && !c.dep && Date.now() - c.arr < 14*DAY ? c : null; };
@@ -203,7 +203,7 @@ const ICON_PIN = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" str
 const ICON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3v13M8 7h8"/><circle cx="12" cy="4.5" r="1.5"/><path d="M4 13c0 4 3.6 7 8 7s8-3 8-7M4 13l-1.5 2M4 13l2 1.4M20 13l1.5 2M20 13l-2 1.4"/></svg>`;
 const nav = $("nav.tabs"), main = $("main");
 const tab = document.createElement("button"); tab.setAttribute("role", "tab"); tab.dataset.tab = "voyage"; tab.setAttribute("aria-selected", "false");
-const paintTab = () => { tab.innerHTML = (V.ship ? ICON : ICON_PIN) + "Singgah"; };
+const paintTab = () => { tab.innerHTML = V.ship ? ICON + "Pelayaran" : ICON_PIN + "Singgah"; const b = $("#tlBack"); if(b) b.textContent = `‹ ${V.ship ? "Pelayaran" : "Singgah"}`; };
 paintTab();
 const afterMap = nav.querySelector('[data-tab="trips"]'); afterMap ? nav.insertBefore(tab, afterMap) : nav.appendChild(tab);
 const view = document.createElement("section"); view.className = "view pad"; view.id = "voyageView"; view.setAttribute("role", "tabpanel"); view.hidden = true;
@@ -241,7 +241,7 @@ function render(){
   const nums = ship
     ? [[n.ports,"Pelabuhan"],[n.countries,"Negara"], n.seaDays != null ? [n.seaDays,"Hari di laut"] : [n.portDays,"Hari sandar"], [n.nm.toLocaleString("id"),"Mil laut"]]
     : [[n.ports,"Tempat"],[n.countries,"Negara"],[n.portDays,"Hari"],[n.km.toLocaleString("id"),"Km"]];
-  view.innerHTML = `<h1 class="vt">Singgah</h1><p class="sub">${ship ? "Pelabuhan, hari di laut, dan kontrak Boss. Jalan tanpa internet." : "Check-in di setiap tempat yang Boss singgahi. Satu ketuk, tanpa mengetik."}</p>
+  view.innerHTML = `<h1 class="vt">${ship ? "Pelayaran" : "Singgah"}</h1><p class="sub">${ship ? "Untuk crew kapal pesiar: pelabuhan, hari di laut, kontrak, dan jam kembali ke kapal. Jalan tanpa internet." : "Check-in di setiap tempat yang Boss singgahi. Satu ketuk, tanpa mengetik."}</p>
    <div class="vy-clock"><span><b id="vyHere">${hm(now)}</b>di sini</span>${homeIsHere() ? "" : `<span><b id="vyHome">${timeIn(V.home)}</b>${esc(tzLabel(V.home))}${dayDiffLabel(V.home)}</span>`}</div>
    ${ab ? `<div class="panel vy-aboard"><div class="vy-k"><div><h3>Kembali ke kapal</h3><span class="note">${esc(ab.port || "")}</span></div><div style="text-align:right"><div class="big" id="vyAbT">${hm(ab.t)}</div><span class="note" id="vyAbLeft"></span></div></div>
        <div class="row"><button class="btn primary small" id="vyAbCal">Pasang alarm di Kalender</button><button class="btn small" id="vyAbOff">Sudah di kapal</button></div></div>` : ""}
@@ -258,13 +258,13 @@ function render(){
    ${months.size ? [...months.entries()].map(([m, cs]) => `<div class="vy-month">${m}</div><div class="vy-list">${cs.map(c => { const dur = (c.dep || now) - c.arr;
        return `<button class="vy-call" data-call="${c.id}"><span class="fl">${fl(c.port.cc)}</span><span class="grow"><b>${esc(c.port.name)}</b><small>${esc(WP.cname(c.port.cc))} · ${fmtDS(c.arr)}${c.dep && dayKey(c.dep) !== dayKey(c.arr) ? `–${fmtDS(c.dep)}` : ""}${c.dep ? ` · ${fmtDur(dur)}` : " · sekarang"}</small></span>
          ${ship && c.ashore === true ? `<span class="vy-tag on">Darat</span>` : ship && c.ashore === false ? `<span class="vy-tag">Kapal</span>` : ""}${c.src === "auto" ? `<span class="vy-tag">Otomatis</span>` : ""}</button>`; }).join("")}</div>`).join("")
-     : `<div class="vy-empty">${allCalls ? `Belum ada check-in di ${ship ? "kontrak" : "perjalanan"} ini.` : `Belum ada check-in.<br>Ketuk <b>${ship ? "Sandar di pelabuhan" : "Check-in di sini"}</b> di tempat berikutnya.`}</div>`}
+     : `<div class="vy-empty">${allCalls ? `Belum ada check-in di ${ship ? "kontrak" : "perjalanan"} ini.` : (ship ? `Belum ada pelabuhan.<br>Ketuk <b>Sandar di pelabuhan</b> saat kapal sandar berikutnya.` : `Belum ada check-in.<br>Ketuk <b>Check-in di sini</b> di tempat berikutnya.`)}</div>`}
    <div class="row" style="margin:14px 0"><button class="btn ghost small" id="vyAdd">+ Tambah tempat yang sudah lewat</button></div>
    <div class="panel"><h3>Rekam lokasi otomatis</h3><p>Timeline merekam lokasi dan kota selama aplikasi terbuka, tanpa perlu check-in.${ship ? " Pelabuhan yang disinggahi selama kontrak masuk ke sini otomatis." : ""}</p>
      <div class="row"><button class="btn ghost small" id="vyTL">Buka Timeline${window.WPTimeline?.rec ? " · sedang merekam" : ""}</button></div></div>
-   <details class="panel fold"><summary><h3>Pengaturan</h3><span class="note">${ship ? "Mode kapal · " : ""}Jam rumah ${esc(tzLabel(V.home))}</span></summary>
+   <details class="panel fold"><summary><h3>Pengaturan</h3><span class="note">${ship ? "Mode crew · " : ""}Jam rumah ${esc(tzLabel(V.home))}</span></summary>
      <label class="f">Jam rumah<select class="inp" id="vyHomeTz">${tzOptions()}</select></label>
-     <label class="row" style="justify-content:space-between;font-size:14px;flex-wrap:nowrap"><span><b style="color:var(--ink)">Mode kapal</b><br><span class="note">Untuk awak kapal dan penumpang kapal pesiar: pelabuhan, hari di laut, mil laut, kontrak, dan jam kembali ke kapal.</span></span><input type="checkbox" class="vy-switch" id="vyShip" ${ship?"checked":""}></label>
+     <label class="row" style="justify-content:space-between;font-size:14px;flex-wrap:nowrap"><span><b style="color:var(--ink)">Mode crew kapal pesiar</b><br><span class="note">Pelabuhan, turun ke darat, hari di laut, mil laut, kontrak, dan jam kembali ke kapal. Matikan untuk check-in kota biasa saat liburan.</span></span><input type="checkbox" class="vy-switch" id="vyShip" ${ship?"checked":""}></label>
      ${ship ? `<label class="row" style="justify-content:space-between;font-size:14px;flex-wrap:nowrap"><span>Hitung negara walau tidak turun ke darat</span><input type="checkbox" class="vy-switch" id="vyCount" ${V.countDocked?"checked":""}></label>` : ""}</details>`;
   bind(cur, ab);
   clearInterval(tick); tick = setInterval(() => { if(view.hidden){ clearInterval(tick); return; } const h = $("#vyHere", view); if(h) h.textContent = hm(Date.now()); const o = $("#vyHome", view); if(o) o.textContent = timeIn(V.home); paintAboard(); }, 15000);
@@ -447,7 +447,7 @@ function calendarAlarm(ab){
   await openDB();
   try{ V.calls = await getAll("calls"); sortCalls();
     const s = (await getAll("meta")).find(r=>r.key==="settings");
-    if(s){ V.contracts = s.contracts || []; V.home = s.home || V.home; V.countDocked = s.countDocked !== false; (s.dismissed||[]).forEach(x=>V.dismissed.add(x)); V.aboard = s.aboard || null; V.ship = !!s.ship; } }catch(e){}
+    if(s){ V.contracts = s.contracts || []; V.home = s.home || V.home; V.countDocked = s.countDocked !== false; (s.dismissed||[]).forEach(x=>V.dismissed.add(x)); V.aboard = s.aboard || null; V.ship = s.crewMode !== false; } }catch(e){}
   paintTab();
   if(V.calls.length) WP.refresh(true);
   // the port list loads in the background (cached offline by the service worker)
