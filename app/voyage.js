@@ -1,7 +1,8 @@
-/* Waypoint · Pelayaran (for seafarers)
-   Port calls logged with one tap (GPS + an offline list of world ports, so it works at sea),
-   port calls found automatically in the Timeline, a contract countdown, sea days vs port days,
-   nautical miles, home time next to local time, and an "all aboard" reminder.
+/* Waypoint · Singgah (check-ins for every traveler, with an optional ship mode)
+   Check in with one tap (GPS, city name online, offline fallback to a list of world ports),
+   a trip countdown, places, countries, days and distance, home time next to local time.
+   Ship mode (crew and cruise travelers): port calls, ashore or aboard, sea days, nautical miles,
+   contract countdown, port calls found automatically in the Timeline, "all aboard" reminder.
    Needs window.WP from index.html; reads window.WPTimeline when present. */
 (() => {
 "use strict";
@@ -74,9 +75,9 @@ async function putAll(name, rows){ if(!rows.length) return; if(!db){ rows.forEac
   await new Promise((res, rej) => { const tx = db.transaction(name, "readwrite"); const s = tx.objectStore(name); rows.forEach(r=>s.put(r)); tx.oncomplete = res; tx.onerror = () => rej(tx.error); }); }
 async function delRow(name, key){ if(!db){ mem[name].delete(key); return; } await req(db.transaction(name, "readwrite").objectStore(name).delete(key)); }
 
-const V = { calls: [], contracts: [], home: "Asia/Jakarta", countDocked: true, dismissed: new Set(), aboard: null, scope: "contract" };
+const V = { calls: [], contracts: [], home: "Asia/Jakarta", countDocked: true, dismissed: new Set(), aboard: null, scope: "contract", ship: false };
 const sortCalls = () => V.calls.sort((a,b)=>a.arr-b.arr);
-async function saveMeta(){ await putAll("meta", [{ key: "settings", contracts: V.contracts, home: V.home, countDocked: V.countDocked, dismissed: [...V.dismissed], aboard: V.aboard }]); }
+async function saveMeta(){ await putAll("meta", [{ key: "settings", contracts: V.contracts, home: V.home, countDocked: V.countDocked, dismissed: [...V.dismissed], aboard: V.aboard, ship: V.ship }]); }
 async function saveCall(c){ const i = V.calls.findIndex(x=>x.id===c.id); if(i < 0) V.calls.push(c); else V.calls[i] = c; sortCalls(); await putAll("calls", [c]); }
 async function removeCall(c){ V.calls = V.calls.filter(x=>x.id!==c.id); if(c.src === "auto") V.dismissed.add(c.akey); await delRow("calls", c.id); await saveMeta(); }
 const current = () => { const c = V.calls.at(-1); return c && !c.dep && Date.now() - c.arr < 14*DAY ? c : null; };
@@ -95,7 +96,7 @@ const homeIsHere = () => { try{ return Intl.DateTimeFormat().resolvedOptions().t
 /* ---------- port calls found in the Timeline (and in photos with GPS) ---------- */
 function inContract(t){ return V.contracts.some(c => fromKey(c.on) - DAY <= t && (!c.off || fromKey(c.off) + 2*DAY > t)); }
 async function autoDetect(){
-  const TL = window.WPTimeline; if(!TL || !V.contracts.length || WP.S.demo) return 0;
+  const TL = window.WPTimeline; if(!V.ship || !TL || !V.contracts.length || WP.S.demo) return 0;
   await loadPorts();
   const found = [];
   for(const s of TL.stops()){
@@ -137,12 +138,12 @@ function numbers(){
   const total = k ? Math.max(0, Math.floor((fromKey(dayKey(b)) - fromKey(k.on)) / DAY) + 1) : 0;
   const seaDays = k ? Math.max(0, total - portDays.size) : null;
   const ashore = calls.filter(c=>c.ashore === true).length;
-  return { calls, ports: ports.size, countries: countries.size, portDays: portDays.size, seaDays, nm: Math.round(nm), ashore, k };
+  return { calls, ports: ports.size, countries: countries.size, portDays: portDays.size, seaDays, nm: Math.round(nm), km: Math.round(nm*1.852), ashore, k, total };
 }
 // countries on the map: each port call counts the days in port (unless Boss counts only shore leave)
 WP.hooks.summary?.push(() => {
   const m = new Map();
-  for(const c of V.calls){ if(!V.countDocked && c.ashore !== true) continue; if(!m.has(c.port.cc)) m.set(c.port.cc, new Set()); callDays(c).forEach(d=>m.get(c.port.cc).add(d)); }
+  for(const c of V.calls){ if(V.ship && !V.countDocked && c.ashore === false) continue; if(!m.has(c.port.cc)) m.set(c.port.cc, new Set()); callDays(c).forEach(d=>m.get(c.port.cc).add(d)); }
   return m;
 });
 WP.hooks.backup?.push(async () => ({ voyage: { calls: V.calls, settings: { contracts: V.contracts, home: V.home, countDocked: V.countDocked, dismissed: [...V.dismissed] } } }));
@@ -185,6 +186,10 @@ body.vy-on #fab{display:none!important}
 #voyageView .vy-aboard .btn{background:rgba(255,255,255,.14);color:#fff}
 #voyageView .vy-aboard .btn.primary{background:#fff;color:var(--ink)}
 #voyageView .vy-empty{color:var(--muted);text-align:center;padding:22px 12px;line-height:1.5}
+.vy-switch{appearance:none;-webkit-appearance:none;width:46px;height:28px;border-radius:999px;background:var(--line);position:relative;flex:none;cursor:pointer;transition:background .2s;border:0;margin:0}
+.vy-switch::after{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:transform .2s}
+.vy-switch:checked{background:var(--ink)}
+.vy-switch:checked::after{transform:translateX(18px)}
 .vy-seg{display:flex;gap:6px}
 .vy-seg button{flex:1;border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:10px 8px;font-size:14px;color:var(--ink)}
 .vy-seg button[aria-pressed="true"]{background:var(--ink);color:#fff;border-color:var(--ink)}
@@ -194,13 +199,16 @@ body.vy-on #fab{display:none!important}
 `;
 document.head.appendChild(css);
 
+const ICON_PIN = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg>`;
 const ICON = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3v13M8 7h8"/><circle cx="12" cy="4.5" r="1.5"/><path d="M4 13c0 4 3.6 7 8 7s8-3 8-7M4 13l-1.5 2M4 13l2 1.4M20 13l1.5 2M20 13l-2 1.4"/></svg>`;
 const nav = $("nav.tabs"), main = $("main");
-const tab = document.createElement("button"); tab.setAttribute("role", "tab"); tab.dataset.tab = "voyage"; tab.setAttribute("aria-selected", "false"); tab.innerHTML = ICON + "Pelayaran";
+const tab = document.createElement("button"); tab.setAttribute("role", "tab"); tab.dataset.tab = "voyage"; tab.setAttribute("aria-selected", "false");
+const paintTab = () => { tab.innerHTML = (V.ship ? ICON : ICON_PIN) + "Singgah"; };
+paintTab();
 const afterMap = nav.querySelector('[data-tab="trips"]'); afterMap ? nav.insertBefore(tab, afterMap) : nav.appendChild(tab);
 const view = document.createElement("section"); view.className = "view pad"; view.id = "voyageView"; view.setAttribute("role", "tabpanel"); view.hidden = true;
 main.insertBefore(view, $("#fab") || null);
-// Timeline lives inside Pelayaran: its own tab button is hidden, and it opens from here
+// Timeline lives inside Singgah: its own tab button is hidden, and it opens from here
 const MERGE_TIMELINE = true;
 const tlBtn = () => nav.querySelector('[data-tab="timeline"]');
 if(MERGE_TIMELINE){ document.body.classList.add("wp-merged"); const st = document.createElement("style"); st.textContent = `body.wp-merged nav.tabs [data-tab="timeline"]{display:none}`; document.head.appendChild(st); }
@@ -215,45 +223,49 @@ window.WPVoyage = { open: openVoyage, render, get V(){ return V; }, autoDetect }
 let tick = null;
 function render(){
   if(view.hidden) return;
-  const cur = current(), k = contract(), n = numbers();
+  const cur = current(), k = contract(), n = numbers(), ship = V.ship;
   const now = Date.now();
+  const kName = ship ? "Kontrak" : "Perjalanan";
   let kHtml = "";
   if(k){ const on = fromKey(k.on), off = k.off ? fromKey(k.off) : null; const day = Math.floor((fromKey(dayKey(now)) - on)/DAY) + 1;
-    if(now < on) kHtml = `<div class="vy-k"><h3>${esc(k.ship || "Kontrak berikutnya")}</h3><span class="note">naik ${fmtD(on)}</span></div><p>${Math.ceil((on-now)/DAY)} hari lagi naik kapal.</p>`;
-    else if(off && now > off + DAY) kHtml = `<div class="vy-k"><h3>${esc(k.ship || "Kontrak")}</h3><span class="note">selesai</span></div><p>${fmtD(on)} sampai ${fmtD(off)} · ${Math.round((off-on)/DAY)+1} hari di kapal.</p>`;
+    const title = esc(k.ship || (ship ? "Kontrak sekarang" : "Perjalanan sekarang"));
+    if(now < on) kHtml = `<div class="vy-k"><h3>${title}</h3><span class="note">${ship ? "naik" : "berangkat"} ${fmtD(on)}</span></div><p>${Math.ceil((on-now)/DAY)} hari lagi ${ship ? "naik kapal" : "berangkat"}.</p>`;
+    else if(off && now > off + DAY) kHtml = `<div class="vy-k"><h3>${title}</h3><span class="note">selesai</span></div><p>${fmtD(on)} sampai ${fmtD(off)} · ${Math.round((off-on)/DAY)+1} hari.</p>`;
     else { const total = off ? Math.round((off - on)/DAY) + 1 : null; const left = off ? Math.max(0, Math.round((off - fromKey(dayKey(now)))/DAY)) : null;
-      kHtml = `<div class="vy-k"><div><h3>${esc(k.ship || "Kontrak sekarang")}</h3><span class="note">Hari ke-${day}${total ? ` dari ${total}` : ""}</span></div>${left != null ? `<div style="text-align:right"><div class="big">${left}</div><span class="note">hari lagi pulang</span></div>` : ""}</div>
-        ${total ? `<div class="meter"><i style="width:${Math.min(100, day/total*100)}%"></i></div><p class="note">Naik ${fmtD(on)} · selesai ${fmtD(off)}</p>` : `<p class="note">Naik ${fmtD(on)}. Tambahkan tanggal selesai untuk hitung mundur.</p>`}`; }
+      kHtml = `<div class="vy-k"><div><h3>${title}</h3><span class="note">Hari ke-${day}${total ? ` dari ${total}` : ""}</span></div>${left != null ? `<div style="text-align:right"><div class="big">${left}</div><span class="note">hari lagi pulang</span></div>` : ""}</div>
+        ${total ? `<div class="meter"><i style="width:${Math.min(100, day/total*100)}%"></i></div><p class="note">${ship ? "Naik" : "Berangkat"} ${fmtD(on)} · pulang ${fmtD(off)}</p>` : `<p class="note">${ship ? "Naik" : "Berangkat"} ${fmtD(on)}. Tambahkan tanggal pulang untuk hitung mundur.</p>`}`; }
   }
-  const ab = V.aboard && V.aboard.t > now - 30*60000 ? V.aboard : null;
+  const ab = ship && V.aboard && V.aboard.t > now - 30*60000 ? V.aboard : null;
   const months = new Map(); for(const c of n.calls.slice().reverse()){ const d = new Date(c.arr); const key = `${MONTHS_L[d.getMonth()]} ${d.getFullYear()}`; if(!months.has(key)) months.set(key, []); months.get(key).push(c); }
   const allCalls = V.calls.length;
-  view.innerHTML = `<h1 class="vt">Pelayaran</h1><p class="sub">Pelabuhan, hari di laut, dan kontrak Boss. Jalan tanpa internet.</p>
+  const nums = ship
+    ? [[n.ports,"Pelabuhan"],[n.countries,"Negara"], n.seaDays != null ? [n.seaDays,"Hari di laut"] : [n.portDays,"Hari sandar"], [n.nm.toLocaleString("id"),"Mil laut"]]
+    : [[n.ports,"Tempat"],[n.countries,"Negara"],[n.portDays,"Hari"],[n.km.toLocaleString("id"),"Km"]];
+  view.innerHTML = `<h1 class="vt">Singgah</h1><p class="sub">${ship ? "Pelabuhan, hari di laut, dan kontrak Boss. Jalan tanpa internet." : "Check-in di setiap tempat yang Boss singgahi. Satu ketuk, tanpa mengetik."}</p>
    <div class="vy-clock"><span><b id="vyHere">${hm(now)}</b>di sini</span>${homeIsHere() ? "" : `<span><b id="vyHome">${timeIn(V.home)}</b>${esc(tzLabel(V.home))}${dayDiffLabel(V.home)}</span>`}</div>
    ${ab ? `<div class="panel vy-aboard"><div class="vy-k"><div><h3>Kembali ke kapal</h3><span class="note">${esc(ab.port || "")}</span></div><div style="text-align:right"><div class="big" id="vyAbT">${hm(ab.t)}</div><span class="note" id="vyAbLeft"></span></div></div>
        <div class="row"><button class="btn primary small" id="vyAbCal">Pasang alarm di Kalender</button><button class="btn small" id="vyAbOff">Sudah di kapal</button></div></div>` : ""}
-   <div class="panel vy-now">${cur ? `<span class="note">Sekarang sandar di</span><h2>${fl(cur.port.cc)} ${esc(cur.port.name)}</h2><div class="tm">${esc(WP.cname(cur.port.cc))} · sejak ${fmtDS(cur.arr)}, ${hm(cur.arr)}</div>
-       <div class="vy-seg" role="group" aria-label="Turun ke darat?"><button data-ash="1" aria-pressed="${cur.ashore === true}">Turun ke darat</button><button data-ash="0" aria-pressed="${cur.ashore === false}">Hanya di kapal</button></div>
-       <div class="row"><button class="btn primary small" id="vyDep">Kapal berangkat</button>${ab ? "" : `<button class="btn ghost small" id="vyAb">Atur jam kembali ke kapal</button>`}</div>`
-     : `<button class="btn primary vy-big" id="vyHere1">Sandar di pelabuhan</button><button class="btn ghost small" id="vyPick">Pilih pelabuhan dari daftar</button>
-       <p class="note" id="vyMsg">Satu ketuk saat kapal sandar. Waypoint memakai GPS dan daftar ${PORTS.list ? PORTS.list.length.toLocaleString("id") : "12.000"} pelabuhan yang tersimpan di HP, jadi tidak perlu internet.</p>`}</div>
-   ${k ? `<div class="panel">${kHtml}<div class="row"><button class="btn ghost small" id="vyK">Ubah kontrak</button></div></div>` : `<div class="panel"><h3>Kontrak</h3><p>Isi tanggal naik kapal dan selesai kontrak. Waypoint menghitung hari di laut, hari di pelabuhan, dan sisa hari sampai pulang.</p><div class="row"><button class="btn primary small" id="vyK">Atur kontrak</button></div></div>`}
-   <div class="panel">${k ? `<div class="vy-seg" role="group" aria-label="Rentang"><button data-scope="contract" aria-pressed="${V.scope==="contract"}">Kontrak ini</button><button data-scope="all" aria-pressed="${V.scope!=="contract"}">Semua</button></div>` : ""}
-     <div class="vy-nums"><div><b>${n.ports}</b><span>Pelabuhan</span></div><div><b>${n.countries}</b><span>Negara</span></div>
-       ${n.seaDays != null ? `<div><b>${n.seaDays}</b><span>Hari di laut</span></div>` : `<div><b>${n.portDays}</b><span>Hari sandar</span></div>`}
-       <div><b>${n.nm.toLocaleString("id")}</b><span>Mil laut</span></div></div>
-     <p class="note">${n.seaDays != null ? `${n.portDays} hari di pelabuhan. ` : ""}${n.ashore ? `Turun ke darat di ${n.ashore} pelabuhan. ` : ""}Mil laut dihitung garis lurus antar pelabuhan, jadi jarak sebenarnya sedikit lebih jauh.</p></div>
+   <div class="panel vy-now">${cur ? `<span class="note">${ship && cur.port.kind !== "city" ? "Sekarang sandar di" : "Sekarang di"}</span><h2>${fl(cur.port.cc)} ${esc(cur.port.name)}</h2><div class="tm">${esc(WP.cname(cur.port.cc))} · sejak ${fmtDS(cur.arr)}, ${hm(cur.arr)}</div>
+       ${ship ? `<div class="vy-seg" role="group" aria-label="Turun ke darat?"><button data-ash="1" aria-pressed="${cur.ashore === true}">Turun ke darat</button><button data-ash="0" aria-pressed="${cur.ashore === false}">Hanya di kapal</button></div>` : ""}
+       <div class="row"><button class="btn primary small" id="vyDep">${ship ? "Kapal berangkat" : "Pergi dari sini"}</button>${ship && !ab ? `<button class="btn ghost small" id="vyAb">Atur jam kembali ke kapal</button>` : ""}<button class="btn ghost small" id="vyHere2">Check-in tempat lain</button></div>`
+     : `<button class="btn primary vy-big" id="vyHere1">${ship ? "Sandar di pelabuhan" : "Check-in di sini"}</button><button class="btn ghost small" id="vyPick">${ship ? "Pilih pelabuhan dari daftar" : "Cari nama tempat"}</button>
+       <p class="note" id="vyMsg">${ship ? `Satu ketuk saat kapal sandar. Waypoint memakai GPS dan daftar ${PORTS.list ? PORTS.list.length.toLocaleString("id") : "12.000"} pelabuhan yang tersimpan di HP, jadi tidak perlu internet.` : "Waypoint membaca lokasi lewat GPS dan mencatat kota serta negaranya. Tanpa internet pun negara tetap tercatat, nama kotanya menyusul."}</p>`}</div>
+   ${k ? `<div class="panel">${kHtml}<div class="row"><button class="btn ghost small" id="vyK">Ubah ${kName.toLowerCase()}</button></div></div>`
+       : `<div class="panel"><h3>${kName}</h3><p>${ship ? "Isi tanggal naik kapal dan selesai kontrak. Waypoint menghitung hari di laut, hari di pelabuhan, dan sisa hari sampai pulang." : "Isi tanggal berangkat dan pulang. Waypoint menghitung sisa hari, dan angka di bawah hanya untuk perjalanan ini."}</p><div class="row"><button class="btn primary small" id="vyK">Atur ${kName.toLowerCase()}</button></div></div>`}
+   <div class="panel">${k ? `<div class="vy-seg" role="group" aria-label="Rentang"><button data-scope="contract" aria-pressed="${V.scope==="contract"}">${ship ? "Kontrak ini" : "Perjalanan ini"}</button><button data-scope="all" aria-pressed="${V.scope!=="contract"}">Semua</button></div>` : ""}
+     <div class="vy-nums">${nums.map(([v,l])=>`<div><b>${v}</b><span>${l}</span></div>`).join("")}</div>
+     <p class="note">${ship && n.seaDays != null ? `${n.portDays} hari di pelabuhan. ` : ""}${ship && n.ashore ? `Turun ke darat di ${n.ashore} pelabuhan. ` : ""}Jarak dihitung garis lurus antar tempat, jadi jarak sebenarnya sedikit lebih jauh.</p></div>
    ${months.size ? [...months.entries()].map(([m, cs]) => `<div class="vy-month">${m}</div><div class="vy-list">${cs.map(c => { const dur = (c.dep || now) - c.arr;
        return `<button class="vy-call" data-call="${c.id}"><span class="fl">${fl(c.port.cc)}</span><span class="grow"><b>${esc(c.port.name)}</b><small>${esc(WP.cname(c.port.cc))} · ${fmtDS(c.arr)}${c.dep && dayKey(c.dep) !== dayKey(c.arr) ? `–${fmtDS(c.dep)}` : ""}${c.dep ? ` · ${fmtDur(dur)}` : " · sekarang"}</small></span>
-         ${c.ashore === true ? `<span class="vy-tag on">Darat</span>` : c.ashore === false ? `<span class="vy-tag">Kapal</span>` : ""}${c.src === "auto" ? `<span class="vy-tag">Otomatis</span>` : ""}</button>`; }).join("")}</div>`).join("")
-     : `<div class="vy-empty">${allCalls ? "Belum ada pelabuhan di kontrak ini." : "Belum ada pelabuhan.<br>Ketuk <b>Sandar di pelabuhan</b> saat kapal sandar berikutnya."}</div>`}
-   <div class="row" style="margin:14px 0"><button class="btn ghost small" id="vyAdd">+ Tambah pelabuhan lama</button></div>
-   <div class="panel"><h3>Rekam lokasi dan kota</h3><p>Buka Timeline untuk merekam lokasi selama aplikasi terbuka. Pelabuhan yang disinggahi selama kontrak masuk ke sini otomatis.</p>
+         ${ship && c.ashore === true ? `<span class="vy-tag on">Darat</span>` : ship && c.ashore === false ? `<span class="vy-tag">Kapal</span>` : ""}${c.src === "auto" ? `<span class="vy-tag">Otomatis</span>` : ""}</button>`; }).join("")}</div>`).join("")
+     : `<div class="vy-empty">${allCalls ? `Belum ada check-in di ${ship ? "kontrak" : "perjalanan"} ini.` : `Belum ada check-in.<br>Ketuk <b>${ship ? "Sandar di pelabuhan" : "Check-in di sini"}</b> di tempat berikutnya.`}</div>`}
+   <div class="row" style="margin:14px 0"><button class="btn ghost small" id="vyAdd">+ Tambah tempat yang sudah lewat</button></div>
+   <div class="panel"><h3>Rekam lokasi otomatis</h3><p>Timeline merekam lokasi dan kota selama aplikasi terbuka, tanpa perlu check-in.${ship ? " Pelabuhan yang disinggahi selama kontrak masuk ke sini otomatis." : ""}</p>
      <div class="row"><button class="btn ghost small" id="vyTL">Buka Timeline${window.WPTimeline?.rec ? " · sedang merekam" : ""}</button></div></div>
-   <details class="panel fold"><summary><h3>Pengaturan</h3><span class="note">Jam rumah ${esc(tzLabel(V.home))}</span></summary>
+   <details class="panel fold"><summary><h3>Pengaturan</h3><span class="note">${ship ? "Mode kapal · " : ""}Jam rumah ${esc(tzLabel(V.home))}</span></summary>
      <label class="f">Jam rumah<select class="inp" id="vyHomeTz">${tzOptions()}</select></label>
-     <label class="row" style="justify-content:space-between;font-size:14px"><span>Hitung negara walau tidak turun ke darat</span><input type="checkbox" id="vyCount" ${V.countDocked?"checked":""} style="width:22px;height:22px"></label>
-     <p class="note">Kalau dimatikan, peta hanya menghitung pelabuhan yang ditandai "Turun ke darat".</p></details>`;
+     <label class="row" style="justify-content:space-between;font-size:14px;flex-wrap:nowrap"><span><b style="color:var(--ink)">Mode kapal</b><br><span class="note">Untuk awak kapal dan penumpang kapal pesiar: pelabuhan, hari di laut, mil laut, kontrak, dan jam kembali ke kapal.</span></span><input type="checkbox" class="vy-switch" id="vyShip" ${ship?"checked":""}></label>
+     ${ship ? `<label class="row" style="justify-content:space-between;font-size:14px;flex-wrap:nowrap"><span>Hitung negara walau tidak turun ke darat</span><input type="checkbox" class="vy-switch" id="vyCount" ${V.countDocked?"checked":""}></label>` : ""}</details>`;
   bind(cur, ab);
   clearInterval(tick); tick = setInterval(() => { if(view.hidden){ clearInterval(tick); return; } const h = $("#vyHere", view); if(h) h.textContent = hm(Date.now()); const o = $("#vyHome", view); if(o) o.textContent = timeIn(V.home); paintAboard(); }, 15000);
   paintAboard();
@@ -267,11 +279,12 @@ function tzOptions(){
 }
 function bind(cur, ab){
   $("#vyHere1", view)?.addEventListener("click", hereNow);
-  $("#vyPick", view)?.addEventListener("click", () => pickPort(p => logCall(p, Date.now())));
+  $("#vyHere2", view)?.addEventListener("click", hereNow);
+  $("#vyPick", view)?.addEventListener("click", () => pickPlace(p => logCall(p, Date.now())));
   $("#vyAdd", view).onclick = () => editCall(null);
   $("#vyK", view).onclick = editContract;
   $("#vyTL", view).onclick = openTimeline;
-  $("#vyDep", view)?.addEventListener("click", async () => { cur.dep = Date.now(); await saveCall(cur); V.aboard = null; await saveMeta(); WP.toast(`Berangkat dari ${cur.port.name}`); WP.refresh(true); render(); });
+  $("#vyDep", view)?.addEventListener("click", async () => { cur.dep = Date.now(); await saveCall(cur); V.aboard = null; await saveMeta(); WP.toast(V.ship ? `Berangkat dari ${cur.port.name}` : `Selesai di ${cur.port.name}`); WP.refresh(true); render(); });
   view.querySelectorAll("[data-ash]").forEach(b => b.onclick = async () => { const v = b.dataset.ash === "1"; cur.ashore = cur.ashore === v ? null : v; await saveCall(cur); if(!V.countDocked) WP.refresh(true); render(); });
   $("#vyAb", view)?.addEventListener("click", () => aboardSheet(cur));
   $("#vyAbOff", view)?.addEventListener("click", async () => { V.aboard = null; await saveMeta(); render(); });
@@ -279,93 +292,136 @@ function bind(cur, ab){
   view.querySelectorAll("[data-scope]").forEach(b => b.onclick = () => { V.scope = b.dataset.scope; render(); });
   view.querySelectorAll("[data-call]").forEach(b => b.onclick = () => editCall(V.calls.find(c=>c.id===b.dataset.call)));
   $("#vyHomeTz", view).onchange = async e => { V.home = e.target.value; await saveMeta(); render(); };
-  $("#vyCount", view).onchange = async e => { V.countDocked = e.target.checked; await saveMeta(); WP.refresh(true); };
+  $("#vyShip", view).onchange = async e => { V.ship = e.target.checked; await saveMeta(); paintTab(); tab.setAttribute("aria-selected", "true"); WP.refresh(true); if(V.ship) autoDetect(); render(); $("#voyageView details.fold")?.setAttribute("open", ""); };
+  $("#vyCount", view)?.addEventListener("change", async e => { V.countDocked = e.target.checked; await saveMeta(); WP.refresh(true); });
 }
 
 /* ---------- actions ---------- */
 function getFix(){ return new Promise((res, rej) => {
   if(!("geolocation" in navigator)) return rej({ code: 0 });
-  navigator.geolocation.getCurrentPosition(res, rej, { enableHighAccuracy: true, maximumAge: 120000, timeout: 30000 }); }); }
+  navigator.geolocation.getCurrentPosition(res, rej, { enableHighAccuracy: true, maximumAge: 15000, timeout: 30000 }); }); }
+const withTimeout = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(0), ms))]);
+// city name for a check-in: online services first, then the offline port list, then just the country
+async function cityAt(lat, lon){
+  if(navigator.onLine){
+    try{ const j = await withTimeout(fetch(`https://api.bigdatacloud.net/data/reverse-geocode-client?latitude=${lat}&longitude=${lon}&localityLanguage=id`).then(r=>r.ok ? r.json() : Promise.reject(0)), 6000);
+      const city = j.city || j.locality || j.principalSubdivision; const cc = (j.countryCode || "").toUpperCase();
+      if(city && cc) return { k: `${cc}:${city}`, name: city, cc, lat, lon, kind: "city" }; }catch(e){}
+    try{ const j = await withTimeout(fetch(`https://photon.komoot.io/reverse?lat=${lat}&lon=${lon}&limit=1&lang=default`).then(r=>r.ok ? r.json() : Promise.reject(0)), 6000);
+      const pr = j.features?.[0]?.properties || {}; const city = pr.city || pr.town || pr.village || pr.county || pr.state; const cc = (pr.countrycode || "").toUpperCase();
+      if(city && cc) return { k: `${cc}:${city}`, name: city, cc, lat, lon, kind: "city" }; }catch(e){}
+  }
+  const p = nearest(lat, lon, 15); if(p) return { ...p, kind: "port" };
+  const cc = WP.countryAt(lon, lat); if(cc) return { k: `${cc}:?`, name: WP.cname(cc), cc, lat, lon, kind: "country" };
+  return null;
+}
 async function hereNow(){
-  const msg = $("#vyMsg", view); const btn = $("#vyHere1", view);
+  const msg = $("#vyMsg", view); const btn = $("#vyHere1", view) || $("#vyHere2", view); const label = btn?.textContent;
   if(btn){ btn.disabled = true; btn.textContent = "Mencari lokasi…"; }
   await loadPorts();
   let pos; try{ pos = await getFix(); }
-  catch(e){ if(btn){ btn.disabled = false; btn.textContent = "Sandar di pelabuhan"; }
-    if(msg) msg.textContent = e.code === 1 ? "Izin lokasi ditolak. Buka Setelan iPhone › Privasi › Layanan Lokasi › Safari, pilih Saat Digunakan. Atau pilih pelabuhan dari daftar." : "Lokasi belum didapat. Coba di dek terbuka, atau pilih pelabuhan dari daftar.";
-    return; }
+  catch(e){ if(btn){ btn.disabled = false; btn.textContent = label; }
+    const t = e.code === 1 ? "Izin lokasi ditolak. Buka Setelan iPhone › Privasi › Layanan Lokasi › Safari, pilih Saat Digunakan. Atau cari nama tempatnya." : "Lokasi belum didapat. Coba di tempat terbuka, atau cari nama tempatnya.";
+    if(msg) msg.textContent = t; else WP.toast(t); return; }
   const { latitude: lat, longitude: lon } = pos.coords;
   window.WPTimeline?.addPoint?.(pos); // the Timeline remembers this spot too
-  const p = nearest(lat, lon, 15);
-  if(btn){ btn.disabled = false; btn.textContent = "Sandar di pelabuhan"; }
-  if(p){ confirmPort(p, lat, lon); return; }
-  // no port in the list nearby: pick one, starting with the closest few
-  const around = PORTS.list.map(x=>[x, km({lat, lon}, x)]).sort((a,b)=>a[1]-b[1]).slice(0, 8).map(x=>({ ...x[0], km: x[1] }));
-  pickPort(q => logCall(q, Date.now()), around, "Tidak ada pelabuhan dalam 15 km. Pilih yang benar:");
+  if(V.ship){
+    const p = nearest(lat, lon, 15);
+    if(btn){ btn.disabled = false; btn.textContent = label; }
+    if(p){ confirmPlace({ ...p, kind: "port" }, lat, lon); return; }
+    const around = PORTS.list.map(x=>[x, km({lat, lon}, x)]).sort((a,b)=>a[1]-b[1]).slice(0, 8).map(x=>({ ...x[0], km: x[1], kind: "port" }));
+    pickPlace(q => logCall(q, Date.now()), around, "Tidak ada pelabuhan dalam 15 km. Pilih yang benar, atau cari nama kota:"); return;
+  }
+  if(btn) btn.textContent = "Mencari nama kota…";
+  const p = await cityAt(lat, lon);
+  if(btn){ btn.disabled = false; btn.textContent = label; }
+  if(!p){ pickPlace(q => logCall(q, Date.now()), null, "Lokasi ini tidak dikenali. Cari nama tempatnya:"); return; }
+  confirmPlace({ ...p, km: km({lat, lon}, p) }, lat, lon);
 }
-function confirmPort(p, lat, lon){
-  const others = PORTS.list.map(x=>[x, km({lat, lon}, x)]).filter(x=>x[1] < 30 && x[0].k !== p.k).sort((a,b)=>a[1]-b[1]).slice(0, 5);
-  const sh = WP.sheet("Sandar di sini?", `<div class="vy-now"><h2 style="font-family:var(--f-display);font-weight:400;font-size:30px;margin:0">${fl(p.cc)} ${esc(p.name)}</h2><p class="note" style="margin:0">${esc(WP.cname(p.cc))} · ${p.km < 1 ? "kurang dari 1" : p.km.toFixed(0)} km dari posisi Boss</p>
-     <button class="btn primary vy-big" data-ok>Ya, catat sandar ${hm(Date.now())}</button>
+function confirmPlace(p, lat, lon){
+  const others = V.ship ? PORTS.list.map(x=>[x, km({lat, lon}, x)]).filter(x=>x[1] < 30 && x[0].k !== p.k).sort((a,b)=>a[1]-b[1]).slice(0, 5) : [];
+  const where = p.kind === "city" ? WP.cname(p.cc) : p.kind === "port" ? `${WP.cname(p.cc)} · ${p.km < 1 ? "kurang dari 1" : p.km.toFixed(0)} km dari posisi Boss` : "Nama kota menyusul saat ada internet";
+  const sh = WP.sheet("Check-in di sini?", `<div class="vy-now"><h2 style="font-family:var(--f-display);font-weight:400;font-size:30px;margin:0">${fl(p.cc)} ${esc(p.name)}</h2><p class="note" style="margin:0">${esc(where)}</p>
+     <button class="btn primary vy-big" data-ok>Ya, check-in ${hm(Date.now())}</button>
      ${others.length ? `<p class="note" style="margin:6px 0 0">Bukan ini? Pelabuhan lain di dekat sini:</p><div class="vy-results">${others.map(([x, d])=>`<button data-k="${esc(x.k)}"><span>${fl(x.cc)}</span><span>${esc(x.name)} <small>· ${d.toFixed(0)} km</small></span></button>`).join("")}</div>` : ""}
-     <button class="btn ghost small" data-search>Cari nama pelabuhan</button></div>`);
+     <button class="btn ghost small" data-search>Bukan ini? Cari nama tempat</button></div>`);
   sh.querySelector("[data-ok]").onclick = () => { WP.closeSheet(); logCall(p, Date.now()); };
-  sh.querySelectorAll("[data-k]").forEach(b => b.onclick = () => { WP.closeSheet(); logCall(PORTS.list.find(x=>x.k===b.dataset.k), Date.now()); });
-  sh.querySelector("[data-search]").onclick = () => { WP.closeSheet(); pickPort(q => logCall(q, Date.now())); };
+  sh.querySelectorAll("[data-k]").forEach(b => b.onclick = () => { WP.closeSheet(); logCall({ ...PORTS.list.find(x=>x.k===b.dataset.k), kind: "port" }, Date.now()); });
+  sh.querySelector("[data-search]").onclick = () => { WP.closeSheet(); pickPlace(q => logCall(q, Date.now())); };
 }
 async function logCall(p, t){
   const prev = V.calls.at(-1); if(prev && !prev.dep){ prev.dep = Math.max(prev.arr, t - 60000); await saveCall(prev); }
-  const c = { id: uid(), port: { k: p.k, name: p.name, cc: p.cc, lat: p.lat, lon: p.lon }, arr: t, dep: null, ashore: null, note: "", src: "tap" };
-  await saveCall(c); WP.toast(`Sandar di ${p.name} tercatat`); await WP.refresh(true); render(); return c;
+  const c = { id: uid(), port: { k: p.k, name: p.name, cc: p.cc, lat: p.lat, lon: p.lon, kind: p.kind || "port" }, arr: t, dep: null, ashore: null, note: "", src: "tap" };
+  await saveCall(c); WP.toast(`Check-in di ${p.name} tercatat`); await WP.refresh(true); render(); return c;
 }
-async function pickPort(cb, preset=null, hint=""){
+// search: cities and places online (Photon), ports offline; ports first in ship mode
+async function searchOnline(q){
+  if(!navigator.onLine) return [];
+  try{ const j = await withTimeout(fetch(`https://photon.komoot.io/api/?q=${encodeURIComponent(q)}&limit=8`).then(r=>r.ok ? r.json() : Promise.reject(0)), 6000);
+    return (j.features || []).map(f => { const pr = f.properties || {}; const [lon, lat] = f.geometry?.coordinates || []; const cc = (pr.countrycode || "").toUpperCase(); const name = pr.name || pr.city;
+      return name && cc && isFinite(lat) ? { k: `${cc}:${name}`, name, cc, lat, lon, kind: "city", sub: [pr.city !== name ? pr.city : "", pr.state].filter(Boolean).join(", ") } : null; }).filter(Boolean);
+  }catch(e){ return []; }
+}
+async function pickPlace(cb, preset=null, hint=""){
   await loadPorts();
-  const sh = WP.sheet("Pilih pelabuhan", `<div style="display:flex;flex-direction:column;gap:10px">${hint ? `<p class="note" style="margin:0">${esc(hint)}</p>` : ""}<input class="inp" id="vyQ" placeholder="Nama pelabuhan atau negara" autocomplete="off" enterkeyhint="search"><div class="vy-results" id="vyR"></div></div>`);
-  const q = sh.querySelector("#vyQ"), r = sh.querySelector("#vyR");
-  const paint = list => { r.innerHTML = list.length ? list.map(x=>`<button data-k="${esc(x.k)}"><span>${fl(x.cc)}</span><span>${esc(x.name)} <small>· ${esc(WP.cname(x.cc))}${x.km != null ? ` · ${x.km.toFixed(0)} km` : ""}</small></span></button>`).join("") : `<p class="note">${q.value.trim().length < 2 ? "Ketik minimal 2 huruf." : "Tidak ditemukan."}</p>`;
-    r.querySelectorAll("[data-k]").forEach(b => b.onclick = () => { const p = PORTS.list.find(x=>x.k===b.dataset.k); WP.closeSheet(); cb(p); }); };
+  const sh = WP.sheet(V.ship ? "Pilih pelabuhan atau kota" : "Cari tempat", `<div style="display:flex;flex-direction:column;gap:10px">${hint ? `<p class="note" style="margin:0">${esc(hint)}</p>` : ""}<input class="inp" id="vyQ" placeholder="${V.ship ? "Nama pelabuhan, kota, atau negara" : "Nama kota atau tempat"}" autocomplete="off" enterkeyhint="search"><div class="vy-results" id="vyR"></div></div>`);
+  const q = sh.querySelector("#vyQ"), r = sh.querySelector("#vyR"); let shown = [];
+  const paint = (list, loading=false) => { shown = list;
+    r.innerHTML = list.length ? list.map((x, i)=>`<button data-i="${i}"><span>${fl(x.cc)}</span><span>${esc(x.name)} <small>· ${x.kind === "port" ? "pelabuhan · " : ""}${esc(x.sub || WP.cname(x.cc))}${x.km != null ? ` · ${x.km.toFixed(0)} km` : ""}</small></span></button>`).join("") + (loading ? `<p class="note">Mencari…</p>` : "")
+      : `<p class="note">${loading ? "Mencari…" : q.value.trim().length < 2 ? "Ketik minimal 2 huruf." : navigator.onLine ? "Tidak ditemukan." : "Tidak ditemukan. Tanpa internet, hanya nama pelabuhan yang bisa dicari."}</p>`;
+    r.querySelectorAll("[data-i]").forEach(b => b.onclick = () => { const p = shown[+b.dataset.i]; WP.closeSheet(); cb(p); }); };
   paint(preset || []);
-  let t; q.addEventListener("input", () => { clearTimeout(t); t = setTimeout(() => paint(searchPorts(q.value)), 120); });
+  let t, seq = 0;
+  q.addEventListener("input", () => { clearTimeout(t); const my = ++seq; const v = q.value;
+    t = setTimeout(async () => {
+      const ports = searchPorts(v).slice(0, V.ship ? 20 : 6).map(p=>({ ...p, kind: "port" }));
+      if(v.trim().length < 2){ paint([]); return; }
+      paint(V.ship ? ports : [], true);
+      const online = await searchOnline(v); if(my !== seq) return;
+      paint(V.ship ? [...ports, ...online] : [...online, ...ports]);
+    }, 300); });
   if(!preset) setTimeout(() => q.focus(), 250);
 }
 function editCall(c){
   const isNew = !c; const now = Date.now();
   const d = c ? { ...c, port: { ...c.port } } : { id: uid(), port: null, arr: now - DAY, dep: now - DAY + 8*3600000, ashore: null, note: "", src: "manual" };
-  const sh = WP.sheet(isNew ? "Tambah pelabuhan" : "Ubah sandar", `<div style="display:flex;flex-direction:column;gap:12px">
-    <label class="f">Pelabuhan<button class="inp" id="vyP" style="text-align:left">${d.port ? `${fl(d.port.cc)} ${esc(d.port.name)}` : "Pilih pelabuhan…"}</button></label>
+  const sh = WP.sheet(isNew ? "Tambah tempat" : "Ubah check-in", `<div style="display:flex;flex-direction:column;gap:12px">
+    <label class="f">Tempat<button class="inp" id="vyP" style="text-align:left">${d.port ? `${fl(d.port.cc)} ${esc(d.port.name)}` : "Pilih tempat…"}</button></label>
     <label class="f">Tiba<input class="inp" type="datetime-local" id="vyA" value="${localInput(d.arr)}"></label>
-    <label class="f">Berangkat<input class="inp" type="datetime-local" id="vyD" value="${d.dep ? localInput(d.dep) : ""}"></label>
-    <div class="vy-seg"><button data-ash="1" aria-pressed="${d.ashore === true}">Turun ke darat</button><button data-ash="0" aria-pressed="${d.ashore === false}">Hanya di kapal</button></div>
+    <label class="f">Pergi<input class="inp" type="datetime-local" id="vyD" value="${d.dep ? localInput(d.dep) : ""}"></label>
+    ${V.ship ? `<div class="vy-seg"><button data-ash="1" aria-pressed="${d.ashore === true}">Turun ke darat</button><button data-ash="0" aria-pressed="${d.ashore === false}">Hanya di kapal</button></div>` : ""}
     <label class="f">Catatan<input class="inp" id="vyN" value="${esc(d.note || "")}" placeholder="Misalnya: makan di pasar ikan"></label>
     <div class="row"><button class="btn primary" id="vyS">Simpan</button>${isNew ? "" : `<span id="vyDelW"><button class="btn danger small" id="vyX">Hapus</button></span>`}</div></div>`);
-  sh.querySelector("#vyP").onclick = () => pickPort(p => { d.port = { k: p.k, name: p.name, cc: p.cc, lat: p.lat, lon: p.lon }; sh.querySelector("#vyP").innerHTML = `${fl(p.cc)} ${esc(p.name)}`; });
+  sh.querySelector("#vyP").onclick = () => pickPlace(p => { d.port = { k: p.k, name: p.name, cc: p.cc, lat: p.lat, lon: p.lon, kind: p.kind || "port" }; sh.querySelector("#vyP").innerHTML = `${fl(p.cc)} ${esc(p.name)}`; });
   sh.querySelectorAll("[data-ash]").forEach(b => b.onclick = () => { const v = b.dataset.ash === "1"; d.ashore = d.ashore === v ? null : v; sh.querySelectorAll("[data-ash]").forEach(x=>x.setAttribute("aria-pressed", d.ashore === (x.dataset.ash === "1"))); });
   sh.querySelector("#vyS").onclick = async () => {
-    if(!d.port){ WP.toast("Pilih pelabuhannya dulu"); return; }
+    if(!d.port){ WP.toast("Pilih tempatnya dulu"); return; }
     const a = Date.parse(sh.querySelector("#vyA").value), b = sh.querySelector("#vyD").value ? Date.parse(sh.querySelector("#vyD").value) : null;
     if(isNaN(a)){ WP.toast("Isi waktu tiba"); return; }
     d.arr = a; d.dep = b && b > a ? b : null; d.note = sh.querySelector("#vyN").value.trim(); if(d.src === "auto") d.src = "auto-ok";
     await saveCall(d); WP.closeSheet(); WP.toast("Tersimpan"); await WP.refresh(true); render(); };
-  sh.querySelector("#vyX")?.addEventListener("click", () => { sh.querySelector("#vyDelW").innerHTML = `<span class="confirm">Hapus sandar ini?<button class="btn danger small" id="vyXY">Ya, hapus</button></span>`;
+  sh.querySelector("#vyX")?.addEventListener("click", () => { sh.querySelector("#vyDelW").innerHTML = `<span class="confirm">Hapus check-in ini?<button class="btn danger small" id="vyXY">Ya, hapus</button></span>`;
     sh.querySelector("#vyXY").onclick = async () => { await removeCall(c); WP.closeSheet(); WP.toast("Dihapus"); await WP.refresh(true); render(); }; });
 }
 function editContract(){
-  const k = contract(); const d = k ? { ...k } : { id: uid(), ship: "", on: dayKey(Date.now()), off: "" };
-  const sh = WP.sheet(k ? "Ubah kontrak" : "Atur kontrak", `<div style="display:flex;flex-direction:column;gap:12px">
-    <label class="f">Nama kapal<input class="inp" id="vyKs" value="${esc(d.ship)}" placeholder="Misalnya: MV Nusantara"></label>
-    <label class="f">Naik kapal (sign on)<input class="inp" type="date" id="vyKon" value="${esc(d.on)}"></label>
-    <label class="f">Selesai kontrak (sign off)<input class="inp" type="date" id="vyKoff" value="${esc(d.off || "")}"></label>
-    <div class="row" id="vyKq"><span class="note">Cepat:</span>${[6,8,9,10].map(m=>`<button class="chip" data-m="${m}">${m} bulan</button>`).join("")}</div>
-    <div class="row"><button class="btn primary" id="vyKsave">Simpan</button>${k ? `<button class="btn ghost small" id="vyKnew">Kontrak baru</button>` : ""}</div>
-    ${V.contracts.length > 1 ? `<p class="note">Kontrak sebelumnya: ${V.contracts.slice(0,-1).reverse().map(x=>`${esc(x.ship || "Kapal")} (${fmtDS(fromKey(x.on))}${x.off ? `–${fmtD(fromKey(x.off))}` : ""})`).join(", ")}</p>` : ""}</div>`);
-  sh.querySelectorAll("[data-m]").forEach(b => b.onclick = () => { const on = sh.querySelector("#vyKon").value || dayKey(Date.now()); const [y,m,dd] = on.split("-").map(Number); sh.querySelector("#vyKoff").value = dayKey(new Date(y, m-1+(+b.dataset.m), dd).getTime()); });
+  const ship = V.ship; const k = contract(); const d = k ? { ...k } : { id: uid(), ship: "", on: dayKey(Date.now()), off: "" };
+  const quick = ship ? [["6 bulan","m6"],["8 bulan","m8"],["9 bulan","m9"],["10 bulan","m10"]] : [["1 minggu","d6"],["2 minggu","d13"],["1 bulan","m1"],["3 bulan","m3"]];
+  const sh = WP.sheet(`${k ? "Ubah" : "Atur"} ${ship ? "kontrak" : "perjalanan"}`, `<div style="display:flex;flex-direction:column;gap:12px">
+    <label class="f">${ship ? "Nama kapal" : "Nama perjalanan"}<input class="inp" id="vyKs" value="${esc(d.ship)}" placeholder="${ship ? "Misalnya: MV Nusantara" : "Misalnya: Eropa bareng keluarga"}"></label>
+    <label class="f">${ship ? "Naik kapal (sign on)" : "Berangkat"}<input class="inp" type="date" id="vyKon" value="${esc(d.on)}"></label>
+    <label class="f">${ship ? "Selesai kontrak (sign off)" : "Pulang"}<input class="inp" type="date" id="vyKoff" value="${esc(d.off || "")}"></label>
+    <div class="row" id="vyKq"><span class="note">Cepat:</span>${quick.map(([l,v])=>`<button class="chip" data-q="${v}">${l}</button>`).join("")}</div>
+    <div class="row"><button class="btn primary" id="vyKsave">Simpan</button>${k ? `<button class="btn ghost small" id="vyKnew">${ship ? "Kontrak baru" : "Perjalanan baru"}</button>` : ""}</div>
+    ${V.contracts.length > 1 ? `<p class="note">Sebelumnya: ${V.contracts.slice(0,-1).reverse().map(x=>`${esc(x.ship || (ship ? "Kapal" : "Perjalanan"))} (${fmtDS(fromKey(x.on))}${x.off ? `–${fmtD(fromKey(x.off))}` : ""})`).join(", ")}</p>` : ""}</div>`);
+  sh.querySelectorAll("[data-q]").forEach(b => b.onclick = () => { const on = sh.querySelector("#vyKon").value || dayKey(Date.now()); const [y,m,dd] = on.split("-").map(Number); const v = b.dataset.q, n = +v.slice(1);
+    sh.querySelector("#vyKoff").value = dayKey(v[0] === "m" ? new Date(y, m-1+n, dd).getTime() : new Date(y, m-1, dd+n).getTime()); });
   sh.querySelector("#vyKsave").onclick = async () => {
     d.ship = sh.querySelector("#vyKs").value.trim(); d.on = sh.querySelector("#vyKon").value; d.off = sh.querySelector("#vyKoff").value || "";
-    if(!d.on){ WP.toast("Isi tanggal naik kapal"); return; }
-    if(d.off && d.off < d.on){ WP.toast("Tanggal selesai harus setelah tanggal naik"); return; }
+    if(!d.on){ WP.toast("Isi tanggal berangkat"); return; }
+    if(d.off && d.off < d.on){ WP.toast("Tanggal pulang harus setelah tanggal berangkat"); return; }
     const i = V.contracts.findIndex(x=>x.id===d.id); if(i < 0) V.contracts.push(d); else V.contracts[i] = d;
     V.contracts.sort((a,b)=>a.on.localeCompare(b.on)); await saveMeta(); WP.closeSheet(); V.scope = "contract"; const n = await autoDetect(); if(n) WP.toast(`${n} pelabuhan ditemukan dari Timeline`); render(); };
-  sh.querySelector("#vyKnew")?.addEventListener("click", () => { WP.closeSheet(); const prev = contract(); if(prev && !prev.off){ prev.off = dayKey(Date.now() - DAY); } V.contracts.push({ id: uid(), ship: prev?.ship || "", on: dayKey(Date.now()), off: "" }); editContract(); });
+  sh.querySelector("#vyKnew")?.addEventListener("click", () => { WP.closeSheet(); const prev = contract(); if(prev && !prev.off){ prev.off = dayKey(Date.now() - DAY); } V.contracts.push({ id: uid(), ship: ship ? prev?.ship || "" : "", on: dayKey(Date.now()), off: "" }); editContract(); });
 }
 function aboardSheet(cur){
   const def = new Date(Date.now() + 4*3600000); def.setMinutes(def.getMinutes() < 30 ? 0 : 30);
@@ -391,7 +447,8 @@ function calendarAlarm(ab){
   await openDB();
   try{ V.calls = await getAll("calls"); sortCalls();
     const s = (await getAll("meta")).find(r=>r.key==="settings");
-    if(s){ V.contracts = s.contracts || []; V.home = s.home || V.home; V.countDocked = s.countDocked !== false; (s.dismissed||[]).forEach(x=>V.dismissed.add(x)); V.aboard = s.aboard || null; } }catch(e){}
+    if(s){ V.contracts = s.contracts || []; V.home = s.home || V.home; V.countDocked = s.countDocked !== false; (s.dismissed||[]).forEach(x=>V.dismissed.add(x)); V.aboard = s.aboard || null; V.ship = !!s.ship; } }catch(e){}
+  paintTab();
   if(V.calls.length) WP.refresh(true);
   // the port list loads in the background (cached offline by the service worker)
   setTimeout(() => loadPorts().then(() => { if(!view.hidden) render(); autoDetect(); }), 1500);

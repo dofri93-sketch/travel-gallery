@@ -314,7 +314,7 @@ async function render(){
   const byDay = new Map(); for(const g of shown.slice().reverse()){ const k = dayKey(g.start); if(!byDay.has(k)) byDay.set(k, []); byDay.get(k).push(g); }
   const dayList = [...byDay.entries()].slice(0, T.more || 30);
   const fl = WP.flag || (() => "");
-  view.innerHTML = `${document.body.classList.contains("wp-merged") ? `<button class="btn ghost small" id="tlBack" style="margin:0 0 10px">‹ Pelayaran</button>` : ""}<h1 class="vt">Timeline</h1><p class="sub">Tempat dan kota yang Boss kunjungi, terekam otomatis.</p>
+  view.innerHTML = `${document.body.classList.contains("wp-merged") ? `<button class="btn ghost small" id="tlBack" style="margin:0 0 10px">‹ Singgah</button>` : ""}<h1 class="vt">Timeline</h1><p class="sub">Tempat dan kota yang Boss kunjungi, terekam otomatis.</p>
    <div class="panel">
      <div class="tl-rec" id="tlRec"><span class="tl-dot"></span><div class="grow"><b>Rekam lokasi</b><small></small></div><input type="checkbox" class="tl-switch" id="tlSwitch" aria-label="Rekam lokasi"></div>
      <div class="tl-opt"><span>Jaga layar tetap menyala saat merekam</span><input type="checkbox" class="tl-switch" id="tlWake" ${T.wantWake?"checked":""} aria-label="Jaga layar tetap menyala"></div>
