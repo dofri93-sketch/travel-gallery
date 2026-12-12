@@ -13,6 +13,7 @@ const pad2 = n => String(n).padStart(2,"0");
 const MONTHS = ["Jan","Feb","Mar","Apr","Mei","Jun","Jul","Agu","Sep","Okt","Nov","Des"];
 const MONTHS_L = ["Januari","Februari","Maret","April","Mei","Juni","Juli","Agustus","September","Oktober","November","Desember"];
 const DAY = 86400000;
+const wkS = d => { try{ return new Intl.DateTimeFormat(document.documentElement.lang || "id", { weekday: "short" }).format(d).replace(/\.$/, ""); }catch(e){ return ["Min","Sen","Sel","Rab","Kam","Jum","Sab"][d.getDay()]; } };
 const dayKey = t => { const d = new Date(t); return `${d.getFullYear()}-${pad2(d.getMonth()+1)}-${pad2(d.getDate())}`; };
 const fromKey = k => { const [y,m,d] = k.split("-").map(Number); return new Date(y, m-1, d).getTime(); };
 const hm = t => { const d = new Date(t); return `${pad2(d.getHours())}.${pad2(d.getMinutes())}`; };
@@ -54,9 +55,9 @@ function nearest(lat, lon, maxKm=12){
       const score = p.major ? d - 3 : d; if(score < bs){ bs = score; best = { ...p, km: d }; } } }
   return best;
 }
-const EXTRA_PORTS = [["BS","Perfect Day at CocoCay",25.818,-77.940],["HT","Labadee",19.783,-72.247],["BS","Castaway Cay",26.083,-77.533],["BS","Ocean Cay",25.420,-79.205],["BS","Half Moon Cay",24.578,-75.930],["BS","Great Stirrup Cay",25.825,-77.910],["BS","Princess Cays",24.700,-76.180],["BZ","Harvest Caye",16.468,-88.330],["HN","Mahogany Bay, Roatan",16.330,-86.480],["DO","Amber Cove",19.805,-70.755],["MX","Costa Maya",18.713,-87.708],["BS","Lookout Cay",24.380,-76.130],["BS","Celebration Key",26.600,-78.690],["NO","Geiranger",62.101,7.206]];
+const EXTRA_PORTS = [["BS","Perfect Day at CocoCay",25.818,-77.940],["HT","Labadee",19.783,-72.247],["BS","Castaway Cay",26.083,-77.533],["BS","Ocean Cay",25.420,-79.205],["BS","Half Moon Cay",24.578,-75.930],["BS","Great Stirrup Cay",25.825,-77.910],["BS","Princess Cays",24.700,-76.180],["BZ","Harvest Caye",16.468,-88.330],["HN","Mahogany Bay, Roatan",16.330,-86.480],["DO","Amber Cove",19.805,-70.755],["MX","Costa Maya",18.713,-87.708],["BS","Lookout Cay",24.380,-76.130],["BS","Celebration Key",26.600,-78.690],["NO","Geiranger",62.101,7.206],["VG","Tortola (Road Town)",18.421,-64.617],["VG","Spanish Town, Virgin Gorda",18.449,-64.437],["BL","Gustavia",17.896,-62.852],["VI","Charlotte Amalie, St. Thomas",18.336,-64.928],["VI","Cruz Bay, St. John",18.331,-64.794],["VI","Frederiksted, St. Croix",17.713,-64.884],["TC","Grand Turk",21.430,-71.146],["KY","George Town, Grand Cayman",19.295,-81.385],["MQ","Fort-de-France",14.600,-61.070],["GP","Pointe-a-Pitre",16.236,-61.535],["DM","Roseau",15.300,-61.390],["LC","Castries",14.012,-60.995],["BB","Bridgetown",13.103,-59.632],["GD","St. George's, Grenada",12.050,-61.752],["AW","Oranjestad",12.520,-70.035],["CW","Willemstad",12.110,-68.935],["BQ","Kralendijk, Bonaire",12.150,-68.277]];
 // English names that differ from the local port name in the list
-const ALIASES = { naples:"IT:Napoli", venice:"IT:Venezia", genoa:"IT:Genova", leghorn:"IT:Livorno", syracuse:"IT:Siracusa", athens:"GR:Piraeus", lisbon:"PT:Lisboa", copenhagen:"DK:København", gothenburg:"SE:Goteborg", santorini:"GR:Thira", heraklion:"GR:Iraklion", antwerp:"BE:Antwerpen", ephesus:"TR:Kusadasi", warnemunde:"DE:Rostock", "st. petersburg":"RU:Sankt-Peterburg", "st petersburg":"RU:Sankt-Peterburg", reykjavik:"IS:Reykjavik", florence:"IT:Livorno", rome:"IT:Civitavecchia", paris:"FR:Le Havre", bruges:"BE:Zeebrugge", brussels:"BE:Zeebrugge", berlin:"DE:Rostock", london:"GB:Southampton", cococay:"BS:Perfect Day at CocoCay", "coco cay":"BS:Perfect Day at CocoCay", roatan:"HN:Mahogany Bay, Roatan", "puerto plata":"DO:Amber Cove", flam:"NO:Flam", "kotor bay":"ME:Kotor" };
+const ALIASES = { naples:"IT:Napoli", venice:"IT:Venezia", genoa:"IT:Genova", leghorn:"IT:Livorno", syracuse:"IT:Siracusa", athens:"GR:Piraeus", lisbon:"PT:Lisboa", copenhagen:"DK:København", gothenburg:"SE:Goteborg", santorini:"GR:Thira", heraklion:"GR:Iraklion", antwerp:"BE:Antwerpen", ephesus:"TR:Kusadasi", warnemunde:"DE:Rostock", "st. petersburg":"RU:Sankt-Peterburg", "st petersburg":"RU:Sankt-Peterburg", reykjavik:"IS:Reykjavik", florence:"IT:Livorno", rome:"IT:Civitavecchia", paris:"FR:Le Havre", bruges:"BE:Zeebrugge", brussels:"BE:Zeebrugge", berlin:"DE:Rostock", london:"GB:Southampton", cococay:"BS:Perfect Day at CocoCay", tortola:"VG:Tortola (Road Town)", "road town":"VG:Tortola (Road Town)", "virgin gorda":"VG:Spanish Town, Virgin Gorda", "spanish town":"VG:Spanish Town, Virgin Gorda", "saint thomas":"VI:Charlotte Amalie, St. Thomas", "st thomas":"VI:Charlotte Amalie, St. Thomas", "st. thomas":"VI:Charlotte Amalie, St. Thomas", "charlotte amalie":"VI:Charlotte Amalie, St. Thomas", "saint john island":"VI:Cruz Bay, St. John", "st john island":"VI:Cruz Bay, St. John", "st. john island":"VI:Cruz Bay, St. John", "cruz bay":"VI:Cruz Bay, St. John", "saint croix":"VI:Frederiksted, St. Croix", "st croix":"VI:Frederiksted, St. Croix", "st. croix":"VI:Frederiksted, St. Croix", "grand cayman":"KY:George Town, Grand Cayman", "st. barts":"BL:Gustavia", "st barts":"BL:Gustavia", "st. maarten":"SX:Philipsburg", "st maarten":"SX:Philipsburg", "sint maarten":"SX:Philipsburg", "bonaire":"BQ:Kralendijk, Bonaire", aruba:"AW:Oranjestad", curacao:"CW:Willemstad", barbados:"BB:Bridgetown", "st. lucia":"LC:Castries", "saint lucia":"LC:Castries",  "coco cay":"BS:Perfect Day at CocoCay", roatan:"HN:Mahogany Bay, Roatan", "puerto plata":"DO:Amber Cove", flam:"NO:Flam", "kotor bay":"ME:Kotor" };
 const norm = s => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 function searchPorts(q){
   if(!PORTS.list) return [];
@@ -189,16 +190,23 @@ function ccNames(){
   if(CC_NAMES) return CC_NAMES; CC_NAMES = new Map();
   let en = null; try{ en = new Intl.DisplayNames(["en"], { type: "region" }); }catch(e){}
   const ccs = new Set((PORTS.list || []).map(p=>p.cc));
-  for(const cc of ccs){ [en?.of(cc), WP.cname(cc)].forEach(n => { if(n && n !== cc && n.length > 3) CC_NAMES.set(norm(n), cc); }); }
+  const add = (n, cc) => { if(!n || n === cc || n.length <= 3) return; n = norm(n); [n, n.replace(/ & /g, " and "), n.replace(/\bst\.? /g, "saint "), n.replace(/\bst\. /g, "st ")].forEach(v => { if(!CC_NAMES.has(v)) CC_NAMES.set(v, cc); }); };
+  for(const cc of ccs){ [en?.of(cc), WP.cname(cc)].forEach(n => add(n, cc)); }
+  [["saint barthelemy","BL"],["st. barts","BL"],["us virgin islands","VI"],["u.s. virgin islands","VI"],["usvi","VI"],["bvi","VG"],["british virgin islands","VG"],["united states of america","US"],["florida","US"]].forEach(([n,c])=>CC_NAMES.set(n,c));
   [["usa","US"],["uk","GB"],["england","GB"],["scotland","GB"],["holland","NL"],["turkey","TR"],["the bahamas","BS"],["st. maarten","SX"],["st maarten","SX"],["uae","AE"]].forEach(([n,c])=>CC_NAMES.set(n,c));
   return CC_NAMES;
 }
 function ccHint(text){ const n = " " + norm(text).replace(/[^a-z0-9 .]/g, " ") + " "; let best = null; for(const [name, cc] of ccNames()){ if(n.includes(" " + name + " ") && (!best || name.length > best[0].length)) best = [name, cc]; } return best?.[1] || null; }
 function aliasPort(t){ const n = norm(t).trim(); const a = ALIASES[n]; if(!a) return null; const [cc, name] = a.split(":"); return PORTS.list.find(x => x.cc === cc && norm(x.name) === norm(name)) || PORTS.list.find(x => x.cc === cc && norm(x.name).startsWith(norm(name))) || null; }
+function ccStrip(text){ const n = " " + norm(text).replace(/[^a-z0-9 .',]/g, " ").replace(/,/g, " , ").replace(/\s+/g, " ") + " "; let best = null; for(const [name, cc] of ccNames()){ if(n.includes(" " + name + " ") && (!best || name.length > best[0].length)) best = [name, cc]; }
+  if(!best) return null; const rest = n.replace(" " + best[0] + " ", " ").replace(/ , /g, ", ").replace(/[ ,]+$/, "").trim(); return rest.length > 1 ? rest : null; }
 function matchPort(text, prev){
-  const cc = ccHint(text);
+  const cc = ccHint(text); const bare = ccStrip(text); if(bare && bare !== norm(text).trim()) text = bare + (text.includes(",") ? "" : "");
+  for(const p of [bare, text.split(",")[0], text.split("(")[0], text.split("(")[1]?.split(")")[0] || ""]){ const a = p && aliasPort(p); if(a && (!cc || a.cc === cc || ["VI","VG","SX","BL","US","PR"].includes(a.cc))) return a; }
+  if(/,/.test(text)){ const a = aliasPort(text.split(",")[1] || ""); if(a) return a; }
   for(const p of [text.split(",")[0], text.split("(")[0], text.split("(")[1]?.split(")")[0] || ""]){ const a = p && aliasPort(p); if(a && (!cc || a.cc === cc)) return a; }
-  const parts = [...new Set([text, text.split(",")[0], text.split("(")[0], text.split(" - ")[0], text.split("/")[0]].map(s=>s.trim()).filter(s=>s.length > 1))];
+  const w = text.split(",")[0].trim().split(/\s+/);
+  const parts = [...new Set([text, text.split(",")[0], text.split("(")[0], text.split(" - ")[0], text.split("/")[0], w.length > 2 ? w.slice(0, 2).join(" ") : "", w.length > 1 ? w[0] : ""].map(s=>s.trim()).filter(s=>s.length > 3))];
   let best = null, bs = -Infinity;
   for(const p of parts){ const n = norm(p);
     for(const x of searchPorts(p)){ const xn = norm(x.name); let sc = xn === n ? 4 : xn.startsWith(n) || n.startsWith(xn) ? 2 : 0;
@@ -234,6 +242,32 @@ function parseItin(text, k){
   }
   // one row per day: keep the first port of a day (an overnight stop shows on both days)
   const seen = new Set(); return out.filter(s => { const key = s.d + (s.port?.k || s.raw || "sea"); if(seen.has(key)) return false; seen.add(key); return true; }).sort((a,b)=>a.d.localeCompare(b.d));
+}
+// the ship's itinerary as one table: date, port, country, arrival and departure; past days dimmed, today marked
+function itinView(k){
+  if(!k) return;
+  const today = dayKey(Date.now()); let hidePast = false, portsOnly = false;
+  const rows = (k.itin || []).slice().sort((a,b)=>a.d.localeCompare(b.d));
+  const nP = rows.filter(r=>r.port).length, nS = rows.filter(r=>r.sea).length, nC = new Set(rows.filter(r=>r.port).map(r=>r.port.cc)).size;
+  const sh = WP.sheet("Itinerary kapal", `<div class="vy-it">
+    <div class="vy-it-sum"><span><b>${nP}</b> pelabuhan</span><span><b>${nC}</b> negara</span><span><b>${nS}</b> hari di laut</span></div>
+    <div class="vy-seg" role="group"><button data-f="all" aria-pressed="true">Semua</button><button data-f="next" aria-pressed="false">Mulai hari ini</button><button data-f="ports" aria-pressed="false">Pelabuhan saja</button></div>
+    <div class="vy-it-t" role="table"><div class="vy-it-h" role="row"><span>Tanggal</span><span>Pelabuhan</span><span>Tiba – Berangkat</span></div><div id="vyItBody"></div></div>
+    <div class="row"><button class="btn primary small" id="vyItEdit">Ubah atau tempel jadwal</button></div>
+    <p class="note" style="margin:0">Pelabuhan yang sudah lewat masuk ke daftar otomatis.${window.WPCrew?.state?.me ? " Crew lain di kapal yang sama bisa memakai jadwal ini." : ""}</p></div>`, esc(k.ship || "Kontrak"));
+  const paint = () => {
+    const list = rows.filter(r => (!hidePast || r.d >= today) && (!portsOnly || r.port));
+    let lastM = "";
+    sh.querySelector("#vyItBody").innerHTML = list.length ? list.map(r => { const dt = new Date(fromKey(r.d)); const m = `${MONTHS_L[dt.getMonth()]} ${dt.getFullYear()}`; const head = m !== lastM ? `<div class="vy-it-m">${m}</div>` : ""; lastM = m;
+      const cls = r.d < today ? "past" : r.d === today ? "now" : "";
+      return `${head}<div class="vy-it-r ${cls}" role="row" ${r.d === today ? 'id="vyItNow"' : ""}><span class="d"><b>${dt.getDate()}</b>${wkS(dt)}</span>
+        <span class="p">${r.port ? `<b>${fl(r.port.cc)} ${esc(r.port.name)}</b><small>${esc(WP.cname(r.port.cc))}</small>` : r.sea ? `<b class="sea">Di laut</b>` : `<b>${esc(r.raw || "?")}</b><small style="color:var(--warn)">pelabuhan belum dikenali</small>`}${r.d === today ? `<small class="tag">hari ini</small>` : ""}</span>
+        <span class="t">${r.arr || r.dep ? `${esc(r.arr || "")}${r.dep ? `<br>${esc(r.dep)}` : ""}` : ""}</span></div>`; }).join("") : `<p class="note" style="padding:14px 0">Tidak ada hari di rentang ini.</p>`;
+  };
+  paint();
+  sh.querySelectorAll("[data-f]").forEach(b => b.onclick = () => { sh.querySelectorAll("[data-f]").forEach(x => x.setAttribute("aria-pressed", x === b)); hidePast = b.dataset.f === "next"; portsOnly = b.dataset.f === "ports"; paint(); });
+  sh.querySelector("#vyItEdit").onclick = () => { WP.closeSheet(); itinSheet(k); };
+  setTimeout(() => sh.querySelector("#vyItNow")?.scrollIntoView({ block: "center" }), 60);
 }
 function itinSheet(k){
   if(!k) return;
@@ -310,6 +344,25 @@ body.vy-on #fab{display:none!important}
 .vy-switch:checked{background:var(--ink)}
 .vy-switch:checked::after{transform:translateX(18px)}
 .vy-seg{display:flex;gap:6px}
+.vy-it{display:flex;flex-direction:column;gap:12px}
+.vy-it-sum{display:flex;gap:16px;font-size:14px;color:var(--muted)}
+.vy-it-sum b{font-family:var(--f-display);font-weight:400;font-size:22px;color:var(--ink);margin-right:4px}
+.vy-it-t{border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--surface)}
+.vy-it-h,.vy-it-r{display:grid;grid-template-columns:54px 1fr auto;gap:10px;align-items:center;padding:10px 12px}
+.vy-it-h{background:var(--chip);font-size:12px;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);position:sticky;top:0}
+.vy-it-h span:last-child,.vy-it-r .t{text-align:right}
+.vy-it-m{padding:8px 12px 4px;font-size:12px;color:var(--muted);letter-spacing:.04em;text-transform:uppercase;border-top:1px solid var(--line)}
+.vy-it-r{border-top:1px solid var(--line)}
+.vy-it-r .d{display:flex;flex-direction:column;align-items:center;font-size:12px;color:var(--muted);line-height:1.1}
+.vy-it-r .d b{font-family:var(--f-display);font-weight:400;font-size:24px;color:var(--ink)}
+.vy-it-r .p{min-width:0;display:flex;flex-direction:column;gap:2px}
+.vy-it-r .p b{font-weight:600;font-size:15px}
+.vy-it-r .p b.sea{font-weight:400;color:var(--muted)}
+.vy-it-r .p small{font-size:13px;color:var(--muted)}
+.vy-it-r .t{font-size:13px;font-variant-numeric:tabular-nums;color:var(--ink);white-space:nowrap;line-height:1.35}
+.vy-it-r.past{opacity:.45}
+.vy-it-r.now{background:color-mix(in srgb, var(--accent) 12%, transparent);box-shadow:inset 3px 0 0 var(--accent)}
+.vy-it-r .tag{color:var(--accent)!important;font-weight:600}
 #voyageView .vy-next{display:flex;flex-direction:column;gap:0;border-top:1px solid var(--line);padding-top:8px}
 #voyageView .vy-nx{display:flex;gap:10px;align-items:baseline;padding:6px 0;border-bottom:1px solid var(--line);font-size:15px}
 #voyageView .vy-nx .d{width:56px;flex:none;color:var(--muted);font-size:13px;font-variant-numeric:tabular-nums}
@@ -342,7 +395,7 @@ nav.addEventListener("click", e => { const b = e.target.closest("button[data-tab
 const openTimeline = () => { const b = tlBtn(); if(b){ b.click(); window.scrollTo(0, 0); } };
 const openVoyage = () => tab.click();
 async function setItin(k, rows){ k.itin = rows; await saveMeta(); await WP.refresh(true); render(); }
-window.WPVoyage = { open: openVoyage, render, get V(){ return V; }, autoDetect, contract, setItin };
+window.WPVoyage = { open: openVoyage, render, get V(){ return V; }, autoDetect, contract, setItin, searchPorts: async q => { await loadPorts(); return searchPorts(q); } };
 
 let tick = null;
 function render(){
@@ -412,7 +465,7 @@ function bind(cur0, ab){ let cur = cur0;
   $("#vyPick", view)?.addEventListener("click", () => pickPlace(p => logCall(p, Date.now())));
   $("#vyAdd", view).onclick = () => editCall(null);
   $("#vyK", view).onclick = editContract;
-  $("#vyIt", view)?.addEventListener("click", () => itinSheet(contract()));
+  $("#vyIt", view)?.addEventListener("click", () => { const k = contract(); (k?.itin || []).length ? itinView(k) : itinSheet(k); });
   $("#vyTL", view).onclick = openTimeline;
   $("#vyDep", view)?.addEventListener("click", async () => { cur = await materialize(cur); cur.dep = Date.now(); await saveCall(cur); V.aboard = null; await saveMeta(); WP.toast(V.ship ? `Berangkat dari ${cur.port.name}` : `Selesai di ${cur.port.name}`); WP.refresh(true); render(); });
   view.querySelectorAll("[data-ash]").forEach(b => b.onclick = async () => { cur = await materialize(cur); const v = b.dataset.ash === "1"; cur.ashore = cur.ashore === v ? null : v; await saveCall(cur); if(!V.countDocked) WP.refresh(true); render(); });
@@ -547,7 +600,7 @@ function editContract(){
     ${V.contracts.length > 1 ? `<p class="note">Sebelumnya: ${V.contracts.slice(0,-1).reverse().map(x=>`${esc(x.ship || (ship ? "Kapal" : "Perjalanan"))} (${fmtDS(fromKey(x.on))}${x.off ? `–${fmtD(fromKey(x.off))}` : ""})`).join(", ")}</p>` : ""}</div>`);
   if(ship){ const inp = sh.querySelector("#vyKs"), list = sh.querySelector("#vyKsL");
     const all = Object.entries(window.WP_SHIPS || {}).flatMap(([line, ss]) => ss.map(n => ({ n, line })));
-    const paintS = () => { const q = norm(inp.value.trim()); const hit = q.length < 2 ? [] : all.filter(x => norm(x.n).includes(q) || norm(x.line).startsWith(q)).slice(0, 12);
+    const paintS = () => { const q = norm(inp.value.trim()); const hit = q.length < 2 ? [] : all.filter(x => norm(x.n).includes(q) || norm(x.line).includes(q)).slice(0, 30);
       list.innerHTML = hit.filter(x => x.n !== inp.value).map(x => `<button data-ship="${esc(x.n)}" data-line="${esc(x.line)}"><span>🚢</span><span>${esc(x.n)} <small>· ${esc(x.line)}</small></span></button>`).join("");
       list.querySelectorAll("[data-ship]").forEach(b => b.onclick = () => { inp.value = b.dataset.ship; d.line = b.dataset.line; list.innerHTML = ""; }); };
     inp.addEventListener("input", () => { d.line = all.find(x => x.n === inp.value)?.line || ""; paintS(); }); }
@@ -558,7 +611,8 @@ function editContract(){
     if(!d.on){ WP.toast("Isi tanggal berangkat"); return; }
     if(d.off && d.off < d.on){ WP.toast("Tanggal pulang harus setelah tanggal berangkat"); return; }
     const i = V.contracts.findIndex(x=>x.id===d.id); if(i < 0) V.contracts.push(d); else V.contracts[i] = d;
-    V.contracts.sort((a,b)=>a.on.localeCompare(b.on)); await saveMeta(); WP.closeSheet(); window.WPCrew?.syncProfile?.(); V.scope = "contract"; const n = await autoDetect(); if(n) WP.toast(`${n} pelabuhan ditemukan dari Timeline`); render(); };
+    V.contracts.sort((a,b)=>a.on.localeCompare(b.on)); await saveMeta(); WP.closeSheet(); window.WPCrew?.syncProfile?.();
+    if(ship && d.ship){ const got = await window.WPCrew?.autoItin?.(d); if(got){ WP.toast(`Itinerary ${d.ship} diisi otomatis dari crew lain: ${got} pelabuhan`); await WP.refresh(true); } } V.scope = "contract"; const n = await autoDetect(); if(n) WP.toast(`${n} pelabuhan ditemukan dari Timeline`); render(); };
   sh.querySelector("#vyKnew")?.addEventListener("click", () => { WP.closeSheet(); const prev = contract(); if(prev && !prev.off){ prev.off = dayKey(Date.now() - DAY); } V.contracts.push({ id: uid(), ship: ship ? prev?.ship || "" : "", on: dayKey(Date.now()), off: "" }); editContract(); });
 }
 function aboardSheet(cur){
