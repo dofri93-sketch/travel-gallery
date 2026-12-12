@@ -1,0 +1,24 @@
+/* Cruise ships for Waypoint's contract picker. Line → ships. Any other ship can be typed by hand. */
+window.WP_SHIPS = {
+  "Royal Caribbean": ["Icon of the Seas","Star of the Seas","Utopia of the Seas","Wonder of the Seas","Symphony of the Seas","Harmony of the Seas","Allure of the Seas","Oasis of the Seas","Odyssey of the Seas","Spectrum of the Seas","Ovation of the Seas","Anthem of the Seas","Quantum of the Seas","Freedom of the Seas","Liberty of the Seas","Independence of the Seas","Navigator of the Seas","Mariner of the Seas","Explorer of the Seas","Adventure of the Seas","Voyager of the Seas","Radiance of the Seas","Brilliance of the Seas","Serenade of the Seas","Jewel of the Seas","Vision of the Seas","Enchantment of the Seas","Grandeur of the Seas","Rhapsody of the Seas"],
+  "Carnival": ["Carnival Jubilee","Carnival Celebration","Mardi Gras","Carnival Venezia","Carnival Firenze","Carnival Luminosa","Carnival Panorama","Carnival Horizon","Carnival Vista","Carnival Breeze","Carnival Magic","Carnival Dream","Carnival Splendor","Carnival Freedom","Carnival Liberty","Carnival Valor","Carnival Glory","Carnival Conquest","Carnival Legend","Carnival Pride","Carnival Spirit","Carnival Miracle","Carnival Sunshine","Carnival Sunrise","Carnival Radiance","Carnival Elation","Carnival Paradise","Carnival Encounter","Carnival Adventure"],
+  "MSC Cruises": ["MSC World Europa","MSC World America","MSC Euribia","MSC Seascape","MSC Seashore","MSC Virtuosa","MSC Grandiosa","MSC Bellissima","MSC Meraviglia","MSC Seaview","MSC Seaside","MSC Preziosa","MSC Divina","MSC Fantasia","MSC Splendida","MSC Magnifica","MSC Poesia","MSC Orchestra","MSC Musica","MSC Opera","MSC Lirica","MSC Sinfonia","MSC Armonia"],
+  "Norwegian Cruise Line": ["Norwegian Aqua","Norwegian Viva","Norwegian Prima","Norwegian Encore","Norwegian Bliss","Norwegian Joy","Norwegian Escape","Norwegian Breakaway","Norwegian Getaway","Norwegian Epic","Norwegian Gem","Norwegian Jade","Norwegian Pearl","Norwegian Jewel","Norwegian Dawn","Norwegian Star","Norwegian Sun","Norwegian Sky","Norwegian Spirit","Pride of America"],
+  "Princess Cruises": ["Star Princess","Sun Princess","Discovery Princess","Enchanted Princess","Sky Princess","Majestic Princess","Regal Princess","Royal Princess","Ruby Princess","Emerald Princess","Crown Princess","Caribbean Princess","Diamond Princess","Sapphire Princess","Grand Princess","Coral Princess","Island Princess"],
+  "Celebrity Cruises": ["Celebrity Xcel","Celebrity Ascent","Celebrity Beyond","Celebrity Apex","Celebrity Edge","Celebrity Reflection","Celebrity Silhouette","Celebrity Eclipse","Celebrity Equinox","Celebrity Solstice","Celebrity Constellation","Celebrity Summit","Celebrity Infinity","Celebrity Millennium","Celebrity Flora"],
+  "Holland America Line": ["Rotterdam","Nieuw Statendam","Koningsdam","Nieuw Amsterdam","Eurodam","Noordam","Oosterdam","Westerdam","Zuiderdam","Volendam","Zaandam"],
+  "Costa Cruises": ["Costa Smeralda","Costa Toscana","Costa Diadema","Costa Fascinosa","Costa Favolosa","Costa Pacifica","Costa Deliziosa","Costa Serena","Costa Fortuna"],
+  "AIDA Cruises": ["AIDAnova","AIDAcosma","AIDAprima","AIDAperla","AIDAstella","AIDAmar","AIDAblu","AIDAsol","AIDAluna","AIDAdiva","AIDAbella","AIDAaura"],
+  "Virgin Voyages": ["Scarlet Lady","Valiant Lady","Resilient Lady","Brilliant Lady"],
+  "TUI Cruises / Marella": ["Mein Schiff 1","Mein Schiff 2","Mein Schiff 3","Mein Schiff 4","Mein Schiff 5","Mein Schiff 6","Mein Schiff 7","Marella Explorer","Marella Explorer 2","Marella Discovery","Marella Discovery 2","Marella Voyager"],
+  "P&O Cruises": ["Arvia","Iona","Britannia","Azura","Ventura","Arcadia","Aurora"],
+  "Cunard": ["Queen Anne","Queen Mary 2","Queen Victoria","Queen Elizabeth"],
+  "Disney Cruise Line": ["Disney Treasure","Disney Wish","Disney Fantasy","Disney Dream","Disney Wonder","Disney Magic","Disney Adventure"],
+  "Viking": ["Viking Vela","Viking Vesta","Viking Polaris","Viking Octantis","Viking Saturn","Viking Neptune","Viking Mars","Viking Venus","Viking Jupiter","Viking Orion","Viking Sky","Viking Sea","Viking Star","Viking Sun"],
+  "Oceania Cruises": ["Oceania Allura","Oceania Vista","Oceania Marina","Oceania Riviera","Oceania Insignia","Oceania Nautica","Oceania Regatta","Oceania Sirena"],
+  "Regent Seven Seas": ["Seven Seas Grandeur","Seven Seas Splendor","Seven Seas Explorer","Seven Seas Voyager","Seven Seas Mariner","Seven Seas Navigator"],
+  "Silversea": ["Silver Ray","Silver Nova","Silver Dawn","Silver Moon","Silver Muse","Silver Spirit","Silver Shadow","Silver Whisper","Silver Wind"],
+  "Seabourn": ["Seabourn Pursuit","Seabourn Venture","Seabourn Ovation","Seabourn Encore","Seabourn Quest","Seabourn Sojourn"],
+  "Explora Journeys": ["Explora I","Explora II","Explora III"],
+  "Resorts World Cruises": ["Resorts World One","Genting Dream"]
+};

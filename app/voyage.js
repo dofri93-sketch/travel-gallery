@@ -35,6 +35,8 @@ function loadPorts(){
       for(const line of raw.split("\n")){ const [cc, name, la, lo, m] = line.split("|"); if(!name) continue;
         const p = { cc, name, lat: +la, lon: +lo, major: m === "1" }; p.k = `${cc}:${name}`; PORTS.list.push(p);
         const g = `${Math.floor(p.lat)},${Math.floor(p.lon)}`; if(!PORTS.grid.has(g)) PORTS.grid.set(g, []); PORTS.grid.get(g).push(p); }
+      // cruise-only stops (private islands, cruise piers) that port lists leave out
+      for(const [cc, name, lat, lon] of EXTRA_PORTS){ const p = { cc, name, lat, lon, major: true, k: `${cc}:${name}` }; PORTS.list.push(p); const g = `${Math.floor(lat)},${Math.floor(lon)}`; if(!PORTS.grid.has(g)) PORTS.grid.set(g, []); PORTS.grid.get(g).push(p); }
       delete window.WP_PORTS; res(PORTS.list);
     };
     if(window.WP_PORTS) return done();
@@ -52,6 +54,9 @@ function nearest(lat, lon, maxKm=12){
       const score = p.major ? d - 3 : d; if(score < bs){ bs = score; best = { ...p, km: d }; } } }
   return best;
 }
+const EXTRA_PORTS = [["BS","Perfect Day at CocoCay",25.818,-77.940],["HT","Labadee",19.783,-72.247],["BS","Castaway Cay",26.083,-77.533],["BS","Ocean Cay",25.420,-79.205],["BS","Half Moon Cay",24.578,-75.930],["BS","Great Stirrup Cay",25.825,-77.910],["BS","Princess Cays",24.700,-76.180],["BZ","Harvest Caye",16.468,-88.330],["HN","Mahogany Bay, Roatan",16.330,-86.480],["DO","Amber Cove",19.805,-70.755],["MX","Costa Maya",18.713,-87.708],["BS","Lookout Cay",24.380,-76.130],["BS","Celebration Key",26.600,-78.690],["NO","Geiranger",62.101,7.206]];
+// English names that differ from the local port name in the list
+const ALIASES = { naples:"IT:Napoli", venice:"IT:Venezia", genoa:"IT:Genova", leghorn:"IT:Livorno", syracuse:"IT:Siracusa", athens:"GR:Piraeus", lisbon:"PT:Lisboa", copenhagen:"DK:København", gothenburg:"SE:Goteborg", santorini:"GR:Thira", heraklion:"GR:Iraklion", antwerp:"BE:Antwerpen", ephesus:"TR:Kusadasi", warnemunde:"DE:Rostock", "st. petersburg":"RU:Sankt-Peterburg", "st petersburg":"RU:Sankt-Peterburg", reykjavik:"IS:Reykjavik", florence:"IT:Livorno", rome:"IT:Civitavecchia", paris:"FR:Le Havre", bruges:"BE:Zeebrugge", brussels:"BE:Zeebrugge", berlin:"DE:Rostock", london:"GB:Southampton", cococay:"BS:Perfect Day at CocoCay", "coco cay":"BS:Perfect Day at CocoCay", roatan:"HN:Mahogany Bay, Roatan", "puerto plata":"DO:Amber Cove", flam:"NO:Flam", "kotor bay":"ME:Kotor" };
 const norm = s => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
 function searchPorts(q){
   if(!PORTS.list) return [];
@@ -79,8 +84,8 @@ const V = { calls: [], contracts: [], home: "Asia/Jakarta", countDocked: true, d
 const sortCalls = () => V.calls.sort((a,b)=>a.arr-b.arr);
 async function saveMeta(){ await putAll("meta", [{ key: "settings", contracts: V.contracts, home: V.home, countDocked: V.countDocked, dismissed: [...V.dismissed], aboard: V.aboard, crewMode: V.ship }]); }
 async function saveCall(c){ const i = V.calls.findIndex(x=>x.id===c.id); if(i < 0) V.calls.push(c); else V.calls[i] = c; sortCalls(); await putAll("calls", [c]); }
-async function removeCall(c){ V.calls = V.calls.filter(x=>x.id!==c.id); if(c.src === "auto") V.dismissed.add(c.akey); await delRow("calls", c.id); await saveMeta(); }
-const current = () => { const c = V.calls.at(-1); return c && !c.dep && Date.now() - c.arr < 14*DAY ? c : null; };
+async function removeCall(c){ if(c.virtual){ V.dismissed.add(c.id); await saveMeta(); return; } V.calls = V.calls.filter(x=>x.id!==c.id); if(c.src === "auto") V.dismissed.add(c.akey); await delRow("calls", c.id); await saveMeta(); }
+const current = () => { const c = allCalls().at(-1); return c && !c.dep && Date.now() - c.arr < 14*DAY ? c : null; };
 const contract = () => { const t = Date.now(); return V.contracts.find(c => fromKey(c.on) <= t && (!c.off || fromKey(c.off) + DAY > t)) || V.contracts.at(-1) || null; };
 
 /* ---------- time: here and at home ---------- */
@@ -131,7 +136,7 @@ function callDays(c){ const out = []; const end = Math.min(c.dep || Math.max(c.a
   for(let t = fromKey(dayKey(c.arr)); t <= end; t += DAY) out.push(dayKey(t)); return out; }
 function numbers(){
   const { a, b, k } = scopeRange();
-  const calls = V.calls.filter(c => c.arr >= a - DAY && c.arr <= b);
+  const calls = allCalls().filter(c => c.arr >= a - DAY && c.arr <= b);
   const ports = new Set(calls.map(c=>c.port.k)), countries = new Set(calls.map(c=>c.port.cc));
   const portDays = new Set(calls.flatMap(callDays).filter(d => fromKey(d) >= fromKey(dayKey(a === -Infinity ? 0 : a)) && fromKey(d) <= b));
   let nm = 0; for(let i = 1; i < calls.length; i++){ if(calls[i].arr - (calls[i-1].dep || calls[i-1].arr) < 21*DAY) nm += km(calls[i-1].port, calls[i].port) / 1.852; }
@@ -143,7 +148,7 @@ function numbers(){
 // countries on the map: each port call counts the days in port (unless Boss counts only shore leave)
 WP.hooks.summary?.push(() => {
   const m = new Map();
-  for(const c of V.calls){ if(V.ship && !V.countDocked && c.ashore === false) continue; if(!m.has(c.port.cc)) m.set(c.port.cc, new Set()); callDays(c).forEach(d=>m.get(c.port.cc).add(d)); }
+  for(const c of allCalls()){ if(V.ship && !V.countDocked && c.ashore === false) continue; if(!m.has(c.port.cc)) m.set(c.port.cc, new Set()); callDays(c).forEach(d=>m.get(c.port.cc).add(d)); }
   return m;
 });
 WP.hooks.backup?.push(async () => ({ voyage: { calls: V.calls, settings: { contracts: V.contracts, home: V.home, countDocked: V.countDocked, dismissed: [...V.dismissed] } } }));
@@ -154,6 +159,120 @@ WP.hooks.restore?.push(async data => {
   const s = v.settings || {}; if(s.contracts?.length) V.contracts = s.contracts; if(s.home) V.home = s.home; if(s.countDocked != null) V.countDocked = s.countDocked; (s.dismissed||[]).forEach(x=>V.dismissed.add(x));
   await saveMeta(); render();
 });
+
+/* ---------- ship itinerary (per contract): port calls follow it automatically ---------- */
+const atTime = (dk, hhmm, def) => { const t = fromKey(dk); const m = /^(\d{1,2})[:.](\d{2})$/.exec(hhmm || ""); return t + (m ? (+m[1])*3600000 + (+m[2])*60000 : def); };
+function itinCalls(){
+  const out = []; const now = Date.now(); const realDays = new Set(V.calls.map(c=>dayKey(c.arr)));
+  for(const k of V.contracts) for(const s of k.itin || []){
+    if(!s.port) continue; const id = `it-${k.id}-${s.d}`;
+    if(V.dismissed.has(id) || realDays.has(s.d)) continue;
+    const arr = atTime(s.d, s.arr, 8*3600000); if(arr > now) continue;
+    const dep = atTime(s.d, s.dep, 18*3600000);
+    out.push({ id, port: s.port, arr, dep: dep > now ? null : dep, ashore: null, note: "", src: "itin", virtual: true }); }
+  return out;
+}
+const allCalls = () => [...V.calls, ...itinCalls()].sort((a,b)=>a.arr-b.arr);
+// a planned stop becomes a real entry as soon as Boss changes it (ashore, departure, note)
+async function materialize(c){ if(!c.virtual) return c; const r = { ...c, id: uid(), src: "itin-ok" }; delete r.virtual; await saveCall(r); return r; }
+function upcoming(k, n=4){
+  if(!k?.itin?.length) return []; const now = Date.now(), today = dayKey(now);
+  return k.itin.filter(s => s.d > today || (s.d === today && atTime(s.d, s.arr, 8*3600000) > now)).slice(0, n);
+}
+const MON = { jan:0, feb:1, mar:2, apr:3, may:4, mei:4, jun:5, jul:6, aug:7, agu:7, agt:7, ags:7, sep:8, oct:9, okt:9, nov:10, dec:11, des:11 };
+const MON_RE = "(jan(?:uary|uari)?|feb(?:ruary|ruari)?|mar(?:ch|et)?|apr(?:il)?|may|mei|jun(?:e|i)?|jul(?:y|i)?|aug(?:ust)?|agu(?:stus)?|agt|ags|sep(?:t(?:ember)?)?|oct(?:ober)?|okt(?:ober)?|nov(?:ember)?|dec(?:ember)?|des(?:ember)?)";
+const SEA_RE = /\b(at sea|sea day|day at sea|cruising|scenic cruising|di laut|hari di laut|navigazione|seetag|en mer)\b/i;
+const NOISE_RE = /\b(mon(day)?|tue(s(day)?)?|wed(nesday)?|thu(rs(day)?)?|fri(day)?|sat(urday)?|sun(day)?|senin|selasa|rabu|kamis|jumat|sabtu|minggu|arrive|arrival|depart(ure)?|arr|dep|embark(ation)?|disembark(ation)?|tiba|berangkat|port|day|hari ke|hari|all aboard|docked|tender|overnight|pelabuhan|port of)\b/gi;
+// country names in a line ("Naples, Italy") steer the match; so does distance from the previous port
+let CC_NAMES = null;
+function ccNames(){
+  if(CC_NAMES) return CC_NAMES; CC_NAMES = new Map();
+  let en = null; try{ en = new Intl.DisplayNames(["en"], { type: "region" }); }catch(e){}
+  const ccs = new Set((PORTS.list || []).map(p=>p.cc));
+  for(const cc of ccs){ [en?.of(cc), WP.cname(cc)].forEach(n => { if(n && n !== cc && n.length > 3) CC_NAMES.set(norm(n), cc); }); }
+  [["usa","US"],["uk","GB"],["england","GB"],["scotland","GB"],["holland","NL"],["turkey","TR"],["the bahamas","BS"],["st. maarten","SX"],["st maarten","SX"],["uae","AE"]].forEach(([n,c])=>CC_NAMES.set(n,c));
+  return CC_NAMES;
+}
+function ccHint(text){ const n = " " + norm(text).replace(/[^a-z0-9 .]/g, " ") + " "; let best = null; for(const [name, cc] of ccNames()){ if(n.includes(" " + name + " ") && (!best || name.length > best[0].length)) best = [name, cc]; } return best?.[1] || null; }
+function aliasPort(t){ const n = norm(t).trim(); const a = ALIASES[n]; if(!a) return null; const [cc, name] = a.split(":"); return PORTS.list.find(x => x.cc === cc && norm(x.name) === norm(name)) || PORTS.list.find(x => x.cc === cc && norm(x.name).startsWith(norm(name))) || null; }
+function matchPort(text, prev){
+  const cc = ccHint(text);
+  for(const p of [text.split(",")[0], text.split("(")[0], text.split("(")[1]?.split(")")[0] || ""]){ const a = p && aliasPort(p); if(a && (!cc || a.cc === cc)) return a; }
+  const parts = [...new Set([text, text.split(",")[0], text.split("(")[0], text.split(" - ")[0], text.split("/")[0]].map(s=>s.trim()).filter(s=>s.length > 1))];
+  let best = null, bs = -Infinity;
+  for(const p of parts){ const n = norm(p);
+    for(const x of searchPorts(p)){ const xn = norm(x.name); let sc = xn === n ? 4 : xn.startsWith(n) || n.startsWith(xn) ? 2 : 0;
+      if(cc) sc += x.cc === cc ? 5 : -3; if(x.major) sc += 1.5; if(prev){ const d = km(prev, x); sc += d < 1500 ? 2 : d > 4000 ? -2 : 0; }
+      if(p === parts[0]) sc += 0.5; if(sc > bs){ bs = sc; best = x; } } }
+  return bs >= 2 ? best : null;
+}
+function parseItin(text, k){
+  const on = fromKey(k.on); let y0 = new Date(on).getFullYear(); const out = []; let pending = null, last = null;
+  for(const raw of String(text).split(/\r?\n/)){
+    let line = " " + raw.replace(/\s+/g, " ") + " "; if(!raw.trim()) continue;
+    let d = null, m;
+    if((m = /(\d{4})-(\d{1,2})-(\d{1,2})/.exec(line))){ d = new Date(+m[1], m[2]-1, +m[3]); line = line.replace(m[0], " "); }
+    else if((m = new RegExp(`\\b(\\d{1,2})(?:st|nd|rd|th)?[ .-]*${MON_RE}\\.?(?:[ ,.-]*(\\d{4}))?`, "i").exec(line))){ d = new Date(m[3] ? +m[3] : y0, MON[m[2].slice(0,3).toLowerCase()], +m[1]); d.noYear = !m[3]; line = line.replace(m[0], " "); }
+    else if((m = new RegExp(`\\b${MON_RE}\\.? (\\d{1,2})(?:st|nd|rd|th)?(?:,? (\\d{4}))?`, "i").exec(line))){ d = new Date(m[3] ? +m[3] : y0, MON[m[1].slice(0,3).toLowerCase()], +m[2]); d.noYear = !m[3]; line = line.replace(m[0], " "); }
+    else if((m = /\b(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?\b/.exec(line))){ let a = +m[1], b = +m[2]; if(a <= 12 && b > 12) [a, b] = [b, a]; const y = m[3] ? (+m[3] < 100 ? 2000 + +m[3] : +m[3]) : y0; d = new Date(y, b-1, a); d.noYear = !m[3]; line = line.replace(m[0], " "); }
+    else if((m = /\b(?:day|hari ke)[ -]?(\d{1,3})\b/i.exec(line))){ d = new Date(on + (+m[1]-1)*DAY); line = line.replace(m[0], " "); }
+    // times: 07:00, 7.00, 7am
+    const times = []; line = line.replace(/\b(\d{1,2})[:.](\d{2})\s*(am|pm)?\b/gi, (_, h, mi, ap) => { let H = +h; if(ap){ if(/pm/i.test(ap) && H < 12) H += 12; if(/am/i.test(ap) && H === 12) H = 0; } if(H < 24 && +mi < 60) times.push(`${pad2(H)}:${mi}`); return " "; })
+      .replace(/\b(\d{1,2})\s*(am|pm)\b/gi, (_, h, ap) => { let H = +h % 12; if(/pm/i.test(ap)) H += 12; times.push(`${pad2(H)}:00`); return " "; });
+    if(d && d.noYear && out.length === 0 && d < on - 7*DAY) d.setFullYear(d.getFullYear() + 1);
+    if(d && last && d < last - DAY && d.noYear){ d.setFullYear(d.getFullYear() + 1); }
+    const sea = SEA_RE.test(line);
+    let name = line.replace(SEA_RE, " ").replace(NOISE_RE, " ").replace(/[|•·*\t]+/g, " ").replace(/\s[-–—]\s/g, " ").replace(/^[\s,.:;-]+|[\s,.:;-]+$/g, "").replace(/\s+/g, " ").trim();
+    if(!d && pending && (name || sea)) d = pending;
+    if(!d){ continue; }
+    if(!name && !sea){ pending = d; continue; }
+    pending = null; last = d.getTime();
+    const dk = dayKey(d.getTime());
+    if(sea){ out.push({ d: dk, port: null, sea: true }); continue; }
+    const p = matchPort(name, out.filter(r=>r.port).at(-1)?.port);
+    out.push({ d: dk, port: p ? { k: p.k, name: p.name, cc: p.cc, lat: p.lat, lon: p.lon, kind: "port" } : null, raw: name, arr: times[0] || "", dep: times[1] || "" });
+  }
+  // one row per day: keep the first port of a day (an overnight stop shows on both days)
+  const seen = new Set(); return out.filter(s => { const key = s.d + (s.port?.k || s.raw || "sea"); if(seen.has(key)) return false; seen.add(key); return true; }).sort((a,b)=>a.d.localeCompare(b.d));
+}
+function itinSheet(k){
+  if(!k) return;
+  let rows = (k.itin || []).map(s => ({ ...s }));
+  const sh = WP.sheet("Itinerary kapal", `<div style="display:flex;flex-direction:column;gap:12px">
+    <p class="note" style="margin:0">Tempel jadwal dari crew portal atau website cruise line. Waypoint membaca tanggal, pelabuhan, dan jamnya. Pelabuhan yang sudah lewat masuk ke daftar otomatis.</p>
+    <textarea class="inp" id="vyItT" placeholder="Contoh:&#10;14 Dec Barcelona 17:00&#10;15 Dec At Sea&#10;16 Dec Palma de Mallorca 08:00 17:00"></textarea>
+    <div class="row"><button class="btn primary small" id="vyItRead">Baca jadwal</button><button class="btn ghost small" id="vyItAdd">+ Tambah hari</button></div>
+    <div id="vyItRows"></div>
+    <div class="row"><button class="btn primary" id="vyItSave">Simpan itinerary</button>${rows.length ? `<button class="btn ghost small" id="vyItClear">Kosongkan</button>` : ""}</div></div>`, esc(k.ship || "Kontrak"));
+  const paint = () => {
+    const bad = rows.filter(r => !r.port && !r.sea).length;
+    sh.querySelector("#vyItRows").innerHTML = rows.length ? `${bad ? `<p class="note" style="color:var(--warn)">${bad} pelabuhan belum dikenali. Ketuk untuk memilih.</p>` : ""}<div class="vy-results" style="max-height:none">${rows.map((r, i) => `<button data-row="${i}"><span style="width:62px;flex:none;color:var(--muted);font-size:13px">${fmtDS(fromKey(r.d))}</span><span>${r.sea ? "🌊 Di laut" : r.port ? `${fl(r.port.cc)} ${esc(r.port.name)}` : `<span style="color:var(--warn)">? ${esc(r.raw || "Pilih pelabuhan")}</span>`}${r.arr || r.dep ? ` <small>· ${esc(r.arr || "")}${r.dep ? `–${esc(r.dep)}` : ""}</small>` : ""}</span></button>`).join("")}</div>` : "";
+    sh.querySelectorAll("[data-row]").forEach(b => b.onclick = () => rowSheet(rows[+b.dataset.row], r => { if(r === null) rows.splice(+b.dataset.row, 1); else rows[+b.dataset.row] = r; rows.sort((a,b)=>a.d.localeCompare(b.d)); paint(); }));
+  };
+  paint();
+  sh.querySelector("#vyItRead").onclick = async () => { await loadPorts(); const got = parseItin(sh.querySelector("#vyItT").value, k);
+    if(!got.length){ WP.toast("Tidak ada tanggal yang terbaca. Pastikan setiap baris punya tanggal."); return; }
+    const days = new Set(got.map(r=>r.d)); rows = [...rows.filter(r=>!days.has(r.d)), ...got].sort((a,b)=>a.d.localeCompare(b.d)); sh.querySelector("#vyItT").value = ""; paint();
+    WP.toast(`${got.length} hari terbaca`); };
+  sh.querySelector("#vyItAdd").onclick = () => { const lastD = rows.at(-1)?.d; rowSheet({ d: lastD ? dayKey(fromKey(lastD) + DAY) : dayKey(Math.max(Date.now(), fromKey(k.on))), port: null, arr: "", dep: "" }, r => { if(r){ rows = [...rows.filter(x=>x.d !== r.d), r].sort((a,b)=>a.d.localeCompare(b.d)); paint(); } }); };
+  sh.querySelector("#vyItClear")?.addEventListener("click", () => { rows = []; paint(); });
+  sh.querySelector("#vyItSave").onclick = async () => { k.itin = rows.filter(r => r.port || r.sea); await saveMeta(); WP.closeSheet(); WP.toast(`Itinerary tersimpan: ${k.itin.filter(r=>r.port).length} pelabuhan`); window.WPCrew?.shareItin?.(k); await WP.refresh(true); render(); };
+}
+function rowSheet(r, done){
+  const d = { ...r };
+  const sh = WP.sheet("Satu hari", `<div style="display:flex;flex-direction:column;gap:12px">
+    <label class="f">Tanggal<input class="inp" type="date" id="vyRd" value="${esc(d.d)}"></label>
+    <div class="vy-seg"><button data-kind="port" aria-pressed="${!d.sea}">Di pelabuhan</button><button data-kind="sea" aria-pressed="${!!d.sea}">Di laut</button></div>
+    <label class="f" id="vyRpW">Pelabuhan<button class="inp" id="vyRp" style="text-align:left">${d.port ? `${fl(d.port.cc)} ${esc(d.port.name)}` : esc(d.raw ? `? ${d.raw}` : "Pilih pelabuhan…")}</button></label>
+    <div class="row" id="vyRtW" style="flex-wrap:nowrap"><label class="f" style="flex:1">Tiba<input class="inp" type="time" id="vyRa" value="${esc(d.arr || "")}"></label><label class="f" style="flex:1">Berangkat<input class="inp" type="time" id="vyRe" value="${esc(d.dep || "")}"></label></div>
+    <div class="row"><button class="btn primary" id="vyRs">Simpan</button><button class="btn danger small" id="vyRx">Hapus hari ini</button></div></div>`);
+  const kind = () => { sh.querySelector("#vyRpW").hidden = !!d.sea; sh.querySelector("#vyRtW").hidden = !!d.sea; sh.querySelectorAll("[data-kind]").forEach(x=>x.setAttribute("aria-pressed", (x.dataset.kind === "sea") === !!d.sea)); };
+  kind();
+  sh.querySelectorAll("[data-kind]").forEach(b => b.onclick = () => { d.sea = b.dataset.kind === "sea"; kind(); });
+  sh.querySelector("#vyRp").onclick = () => pickPlace(p => { d.port = { k: p.k, name: p.name, cc: p.cc, lat: p.lat, lon: p.lon, kind: "port" }; sh.querySelector("#vyRp").innerHTML = `${fl(p.cc)} ${esc(p.name)}`; }, null, d.raw ? `Tertulis: "${d.raw}"` : "");
+  sh.querySelector("#vyRs").onclick = () => { d.d = sh.querySelector("#vyRd").value || d.d; d.arr = sh.querySelector("#vyRa").value; d.dep = sh.querySelector("#vyRe").value; if(d.sea){ d.port = null; } else if(!d.port){ WP.toast("Pilih pelabuhannya dulu"); return; } WP.closeSheet(); done(d); };
+  sh.querySelector("#vyRx").onclick = () => { WP.closeSheet(); done(null); };
+}
 
 /* ---------- UI ---------- */
 const css = document.createElement("style");
@@ -191,6 +310,10 @@ body.vy-on #fab{display:none!important}
 .vy-switch:checked{background:var(--ink)}
 .vy-switch:checked::after{transform:translateX(18px)}
 .vy-seg{display:flex;gap:6px}
+#voyageView .vy-next{display:flex;flex-direction:column;gap:0;border-top:1px solid var(--line);padding-top:8px}
+#voyageView .vy-nx{display:flex;gap:10px;align-items:baseline;padding:6px 0;border-bottom:1px solid var(--line);font-size:15px}
+#voyageView .vy-nx .d{width:56px;flex:none;color:var(--muted);font-size:13px;font-variant-numeric:tabular-nums}
+#voyageView .vy-nx .grow{flex:1;min-width:0}
 .vy-seg button{flex:1;border:1px solid var(--line);background:var(--surface);border-radius:10px;padding:10px 8px;font-size:14px;color:var(--ink)}
 .vy-seg button[aria-pressed="true"]{background:var(--ink);color:#fff;border-color:var(--ink)}
 .vy-results{display:flex;flex-direction:column;max-height:46vh;overflow:auto;border-top:1px solid var(--line)}
@@ -237,7 +360,7 @@ function render(){
   }
   const ab = ship && V.aboard && V.aboard.t > now - 30*60000 ? V.aboard : null;
   const months = new Map(); for(const c of n.calls.slice().reverse()){ const d = new Date(c.arr); const key = `${MONTHS_L[d.getMonth()]} ${d.getFullYear()}`; if(!months.has(key)) months.set(key, []); months.get(key).push(c); }
-  const allCalls = V.calls.length;
+  const anyCalls = allCalls().length;
   const nums = ship
     ? [[n.ports,"Pelabuhan"],[n.countries,"Negara"], n.seaDays != null ? [n.seaDays,"Hari di laut"] : [n.portDays,"Hari sandar"], [n.nm.toLocaleString("id"),"Mil laut"]]
     : [[n.ports,"Tempat"],[n.countries,"Negara"],[n.portDays,"Hari"],[n.km.toLocaleString("id"),"Km"]];
@@ -250,15 +373,18 @@ function render(){
        <div class="row"><button class="btn primary small" id="vyDep">${ship ? "Kapal berangkat" : "Pergi dari sini"}</button>${ship && !ab ? `<button class="btn ghost small" id="vyAb">Atur jam kembali ke kapal</button>` : ""}<button class="btn ghost small" id="vyHere2">Check-in tempat lain</button></div>`
      : `<button class="btn primary vy-big" id="vyHere1">${ship ? "Sandar di pelabuhan" : "Check-in di sini"}</button><button class="btn ghost small" id="vyPick">${ship ? "Pilih pelabuhan dari daftar" : "Cari nama tempat"}</button>
        <p class="note" id="vyMsg">${ship ? `Satu ketuk saat kapal sandar. Waypoint memakai GPS dan daftar ${PORTS.list ? PORTS.list.length.toLocaleString("id") : "12.000"} pelabuhan yang tersimpan di HP, jadi tidak perlu internet.` : "Waypoint membaca lokasi lewat GPS dan mencatat kota serta negaranya. Tanpa internet pun negara tetap tercatat, nama kotanya menyusul."}</p>`}</div>
-   ${k ? `<div class="panel">${kHtml}<div class="row"><button class="btn ghost small" id="vyK">Ubah ${kName.toLowerCase()}</button></div></div>`
+   ${k ? `<div class="panel">${kHtml}
+       ${ship ? (() => { const up = upcoming(k); const nP = (k.itin || []).filter(s=>s.port).length;
+         return nP ? `<div class="vy-next"><span class="note">Berikutnya</span>${up.length ? up.map(s=>`<div class="vy-nx"><span class="d">${fmtDS(fromKey(s.d))}</span><span class="grow">${s.port ? `${fl(s.port.cc)} ${esc(s.port.name)}` : "Di laut"}</span>${s.arr || s.dep ? `<span class="note">${esc(s.arr || "")}${s.dep ? `–${esc(s.dep)}` : ""}</span>` : ""}</div>`).join("") : `<p class="note">Itinerary sudah selesai.</p>`}</div>` : `<p class="note">Isi itinerary kapal, dan pelabuhan akan tercatat sendiri sesuai jadwal.</p>`; })() : ""}
+       <div class="row"><button class="btn ghost small" id="vyK">Ubah ${kName.toLowerCase()}</button>${ship ? `<button class="btn ${(k.itin||[]).length ? "ghost" : "primary"} small" id="vyIt">${(k.itin||[]).length ? "Itinerary" : "Isi itinerary kapal"}</button>` : ""}</div></div>`
        : `<div class="panel"><h3>${kName}</h3><p>${ship ? "Isi tanggal naik kapal dan selesai kontrak. Waypoint menghitung hari di laut, hari di pelabuhan, dan sisa hari sampai pulang." : "Isi tanggal berangkat dan pulang. Waypoint menghitung sisa hari, dan angka di bawah hanya untuk perjalanan ini."}</p><div class="row"><button class="btn primary small" id="vyK">Atur ${kName.toLowerCase()}</button></div></div>`}
    <div class="panel">${k ? `<div class="vy-seg" role="group" aria-label="Rentang"><button data-scope="contract" aria-pressed="${V.scope==="contract"}">${ship ? "Kontrak ini" : "Perjalanan ini"}</button><button data-scope="all" aria-pressed="${V.scope!=="contract"}">Semua</button></div>` : ""}
      <div class="vy-nums">${nums.map(([v,l])=>`<div><b>${v}</b><span>${l}</span></div>`).join("")}</div>
      <p class="note">${ship && n.seaDays != null ? `${n.portDays} hari di pelabuhan. ` : ""}${ship && n.ashore ? `Turun ke darat di ${n.ashore} pelabuhan. ` : ""}Jarak dihitung garis lurus antar tempat, jadi jarak sebenarnya sedikit lebih jauh.</p></div>
    ${months.size ? [...months.entries()].map(([m, cs]) => `<div class="vy-month">${m}</div><div class="vy-list">${cs.map(c => { const dur = (c.dep || now) - c.arr;
        return `<button class="vy-call" data-call="${c.id}"><span class="fl">${fl(c.port.cc)}</span><span class="grow"><b>${esc(c.port.name)}</b><small>${esc(WP.cname(c.port.cc))} · ${fmtDS(c.arr)}${c.dep && dayKey(c.dep) !== dayKey(c.arr) ? `–${fmtDS(c.dep)}` : ""}${c.dep ? ` · ${fmtDur(dur)}` : " · sekarang"}</small></span>
-         ${ship && c.ashore === true ? `<span class="vy-tag on">Darat</span>` : ship && c.ashore === false ? `<span class="vy-tag">Kapal</span>` : ""}${c.src === "auto" ? `<span class="vy-tag">Otomatis</span>` : ""}</button>`; }).join("")}</div>`).join("")
-     : `<div class="vy-empty">${allCalls ? `Belum ada check-in di ${ship ? "kontrak" : "perjalanan"} ini.` : (ship ? `Belum ada pelabuhan.<br>Ketuk <b>Sandar di pelabuhan</b> saat kapal sandar berikutnya.` : `Belum ada check-in.<br>Ketuk <b>Check-in di sini</b> di tempat berikutnya.`)}</div>`}
+         ${ship && c.ashore === true ? `<span class="vy-tag on">Darat</span>` : ship && c.ashore === false ? `<span class="vy-tag">Kapal</span>` : ""}${c.src === "auto" ? `<span class="vy-tag">Otomatis</span>` : c.virtual ? `<span class="vy-tag">Jadwal</span>` : ""}</button>`; }).join("")}</div>`).join("")
+     : `<div class="vy-empty">${anyCalls ? `Belum ada check-in di ${ship ? "kontrak" : "perjalanan"} ini.` : (ship ? `Belum ada pelabuhan.<br>Ketuk <b>Sandar di pelabuhan</b> saat kapal sandar berikutnya.` : `Belum ada check-in.<br>Ketuk <b>Check-in di sini</b> di tempat berikutnya.`)}</div>`}
    <div class="row" style="margin:14px 0"><button class="btn ghost small" id="vyAdd">+ Tambah tempat yang sudah lewat</button></div>
    <div class="panel"><h3>Rekam lokasi otomatis</h3><p>Timeline merekam lokasi dan kota selama aplikasi terbuka, tanpa perlu check-in.${ship ? " Pelabuhan yang disinggahi selama kontrak masuk ke sini otomatis." : ""}</p>
      <div class="row"><button class="btn ghost small" id="vyTL">Buka Timeline${window.WPTimeline?.rec ? " · sedang merekam" : ""}</button></div></div>
@@ -277,20 +403,21 @@ function tzOptions(){
   const opt = z => `<option value="${esc(z)}" ${z===V.home?"selected":""}>${esc(TZ_NAMES[z] ? `${TZ_NAMES[z]} (${z.split("/")[1]})` : z.replace(/_/g," "))}</option>`;
   return top.map(opt).join("") + `<option disabled>──────</option>` + rest.map(opt).join("");
 }
-function bind(cur, ab){
+function bind(cur0, ab){ let cur = cur0;
   $("#vyHere1", view)?.addEventListener("click", hereNow);
   $("#vyHere2", view)?.addEventListener("click", hereNow);
   $("#vyPick", view)?.addEventListener("click", () => pickPlace(p => logCall(p, Date.now())));
   $("#vyAdd", view).onclick = () => editCall(null);
   $("#vyK", view).onclick = editContract;
+  $("#vyIt", view)?.addEventListener("click", () => itinSheet(contract()));
   $("#vyTL", view).onclick = openTimeline;
-  $("#vyDep", view)?.addEventListener("click", async () => { cur.dep = Date.now(); await saveCall(cur); V.aboard = null; await saveMeta(); WP.toast(V.ship ? `Berangkat dari ${cur.port.name}` : `Selesai di ${cur.port.name}`); WP.refresh(true); render(); });
-  view.querySelectorAll("[data-ash]").forEach(b => b.onclick = async () => { const v = b.dataset.ash === "1"; cur.ashore = cur.ashore === v ? null : v; await saveCall(cur); if(!V.countDocked) WP.refresh(true); render(); });
+  $("#vyDep", view)?.addEventListener("click", async () => { cur = await materialize(cur); cur.dep = Date.now(); await saveCall(cur); V.aboard = null; await saveMeta(); WP.toast(V.ship ? `Berangkat dari ${cur.port.name}` : `Selesai di ${cur.port.name}`); WP.refresh(true); render(); });
+  view.querySelectorAll("[data-ash]").forEach(b => b.onclick = async () => { cur = await materialize(cur); const v = b.dataset.ash === "1"; cur.ashore = cur.ashore === v ? null : v; await saveCall(cur); if(!V.countDocked) WP.refresh(true); render(); });
   $("#vyAb", view)?.addEventListener("click", () => aboardSheet(cur));
   $("#vyAbOff", view)?.addEventListener("click", async () => { V.aboard = null; await saveMeta(); render(); });
   $("#vyAbCal", view)?.addEventListener("click", () => calendarAlarm(V.aboard));
   view.querySelectorAll("[data-scope]").forEach(b => b.onclick = () => { V.scope = b.dataset.scope; render(); });
-  view.querySelectorAll("[data-call]").forEach(b => b.onclick = () => editCall(V.calls.find(c=>c.id===b.dataset.call)));
+  view.querySelectorAll("[data-call]").forEach(b => b.onclick = () => editCall(allCalls().find(c=>c.id===b.dataset.call)));
   $("#vyHomeTz", view).onchange = async e => { V.home = e.target.value; await saveMeta(); render(); };
   $("#vyShip", view).onchange = async e => { V.ship = e.target.checked; await saveMeta(); paintTab(); tab.setAttribute("aria-selected", "true"); WP.refresh(true); if(V.ship) autoDetect(); render(); $("#voyageView details.fold")?.setAttribute("open", ""); };
   $("#vyCount", view)?.addEventListener("change", async e => { V.countDocked = e.target.checked; await saveMeta(); WP.refresh(true); });
@@ -399,6 +526,7 @@ function editCall(c){
     const a = Date.parse(sh.querySelector("#vyA").value), b = sh.querySelector("#vyD").value ? Date.parse(sh.querySelector("#vyD").value) : null;
     if(isNaN(a)){ WP.toast("Isi waktu tiba"); return; }
     d.arr = a; d.dep = b && b > a ? b : null; d.note = sh.querySelector("#vyN").value.trim(); if(d.src === "auto") d.src = "auto-ok";
+    if(d.virtual){ V.dismissed.add(d.id); await saveMeta(); d.id = uid(); d.src = "itin-ok"; delete d.virtual; }
     await saveCall(d); WP.closeSheet(); WP.toast("Tersimpan"); await WP.refresh(true); render(); };
   sh.querySelector("#vyX")?.addEventListener("click", () => { sh.querySelector("#vyDelW").innerHTML = `<span class="confirm">Hapus check-in ini?<button class="btn danger small" id="vyXY">Ya, hapus</button></span>`;
     sh.querySelector("#vyXY").onclick = async () => { await removeCall(c); WP.closeSheet(); WP.toast("Dihapus"); await WP.refresh(true); render(); }; });
@@ -407,12 +535,19 @@ function editContract(){
   const ship = V.ship; const k = contract(); const d = k ? { ...k } : { id: uid(), ship: "", on: dayKey(Date.now()), off: "" };
   const quick = ship ? [["6 bulan","m6"],["8 bulan","m8"],["9 bulan","m9"],["10 bulan","m10"]] : [["1 minggu","d6"],["2 minggu","d13"],["1 bulan","m1"],["3 bulan","m3"]];
   const sh = WP.sheet(`${k ? "Ubah" : "Atur"} ${ship ? "kontrak" : "perjalanan"}`, `<div style="display:flex;flex-direction:column;gap:12px">
-    <label class="f">${ship ? "Nama kapal" : "Nama perjalanan"}<input class="inp" id="vyKs" value="${esc(d.ship)}" placeholder="${ship ? "Misalnya: MV Nusantara" : "Misalnya: Eropa bareng keluarga"}"></label>
+    <label class="f">${ship ? "Kapal" : "Nama perjalanan"}<input class="inp" id="vyKs" value="${esc(d.ship)}" placeholder="${ship ? "Ketik nama kapal, misalnya Wonder" : "Misalnya: Eropa bareng keluarga"}" autocomplete="off"></label>
+    ${ship ? `<div class="vy-results" id="vyKsL" style="max-height:30vh"></div>` : ""}
     <label class="f">${ship ? "Naik kapal (sign on)" : "Berangkat"}<input class="inp" type="date" id="vyKon" value="${esc(d.on)}"></label>
     <label class="f">${ship ? "Selesai kontrak (sign off)" : "Pulang"}<input class="inp" type="date" id="vyKoff" value="${esc(d.off || "")}"></label>
     <div class="row" id="vyKq"><span class="note">Cepat:</span>${quick.map(([l,v])=>`<button class="chip" data-q="${v}">${l}</button>`).join("")}</div>
     <div class="row"><button class="btn primary" id="vyKsave">Simpan</button>${k ? `<button class="btn ghost small" id="vyKnew">${ship ? "Kontrak baru" : "Perjalanan baru"}</button>` : ""}</div>
     ${V.contracts.length > 1 ? `<p class="note">Sebelumnya: ${V.contracts.slice(0,-1).reverse().map(x=>`${esc(x.ship || (ship ? "Kapal" : "Perjalanan"))} (${fmtDS(fromKey(x.on))}${x.off ? `–${fmtD(fromKey(x.off))}` : ""})`).join(", ")}</p>` : ""}</div>`);
+  if(ship){ const inp = sh.querySelector("#vyKs"), list = sh.querySelector("#vyKsL");
+    const all = Object.entries(window.WP_SHIPS || {}).flatMap(([line, ss]) => ss.map(n => ({ n, line })));
+    const paintS = () => { const q = norm(inp.value.trim()); const hit = q.length < 2 ? [] : all.filter(x => norm(x.n).includes(q) || norm(x.line).startsWith(q)).slice(0, 12);
+      list.innerHTML = hit.filter(x => x.n !== inp.value).map(x => `<button data-ship="${esc(x.n)}" data-line="${esc(x.line)}"><span>🚢</span><span>${esc(x.n)} <small>· ${esc(x.line)}</small></span></button>`).join("");
+      list.querySelectorAll("[data-ship]").forEach(b => b.onclick = () => { inp.value = b.dataset.ship; d.line = b.dataset.line; list.innerHTML = ""; }); };
+    inp.addEventListener("input", () => { d.line = all.find(x => x.n === inp.value)?.line || ""; paintS(); }); }
   sh.querySelectorAll("[data-q]").forEach(b => b.onclick = () => { const on = sh.querySelector("#vyKon").value || dayKey(Date.now()); const [y,m,dd] = on.split("-").map(Number); const v = b.dataset.q, n = +v.slice(1);
     sh.querySelector("#vyKoff").value = dayKey(v[0] === "m" ? new Date(y, m-1+n, dd).getTime() : new Date(y, m-1, dd+n).getTime()); });
   sh.querySelector("#vyKsave").onclick = async () => {
